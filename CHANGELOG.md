@@ -7,10 +7,12 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 ### Changed
 
 - The gate starts with `scripts/check-dep-tools`, the fleet's dependency-tool
-  check: pnpm is the only JavaScript package manager, installs keep the
-  one-day release age and trust settings below, and no review date on a hold
-  or exception has passed. `package.json` names pnpm 12.9.0 in `devEngines`
-  with `onFail: error`, so pnpm refuses to run as any other version.
+  check: pnpm is the only JavaScript package manager, no tracked file runs
+  npx, pnpx, bunx, yarn or a switch that relaxes pnpm, installs keep the
+  one-day release age and trust settings below, every exclusion from those is
+  one dated `name@version`, and no review date on a hold or exception has
+  passed. `package.json` names pnpm 12.9.0 in `devEngines` with
+  `onFail: error`, so pnpm refuses to run as any other version.
 - Installs, frozen ones included, refuse a package version published with
   weaker trust evidence than an earlier release (`trustPolicy: no-downgrade`)
   and git or tarball sources that only a transitive dependency names
