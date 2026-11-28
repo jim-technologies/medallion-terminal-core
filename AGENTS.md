@@ -347,7 +347,9 @@ Use in templates: `"component": "my_widget"`. The template validator accepts cus
 The `make` verbs are the grammar (`MAKEFILE-CONTRACT.md`); `make help-all`
 lists every target.
 
-- `make validate` — the single gate verb: frozen-lockfile install + pinned
+- `make validate` — the single gate verb: the dependency-tool check
+  (`scripts/check-dep-tools`, exceptions in `scripts/dep-tools-allow.tsv`) +
+  frozen-lockfile install + pinned
   Chromium, Firefox and WebKit + public-surface guard (`scripts/public-surface-check`, exceptions
   in `.public-surface-allow`) + `VERSION` parity + lint + all test suites +
   builds + artifact checks; CI schedules these checks across parallel checks,

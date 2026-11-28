@@ -8,3 +8,9 @@ allowBuilds:
 # Preserve the one-day release-age requirement across installs and frozen locks.
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
+
+# Refuse a package version published with weaker trust evidence than an
+# earlier release of the same package, and git or tarball sources that only a
+# transitive dependency names. pnpm checks both on frozen installs too.
+trustPolicy: no-downgrade
+blockExoticSubdeps: true

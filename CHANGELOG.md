@@ -4,6 +4,23 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 ## [Unreleased]
 
+### Changed
+
+- The gate starts with `scripts/check-dep-tools`, the fleet's dependency-tool
+  check: pnpm is the only JavaScript package manager, installs keep the
+  one-day release age and trust settings below, and no review date on a hold
+  or exception has passed. `package.json` names pnpm 12.9.0 in `devEngines`
+  with `onFail: error`, so pnpm refuses to run as any other version.
+- Installs, frozen ones included, refuse a package version published with
+  weaker trust evidence than an earlier release (`trustPolicy: no-downgrade`)
+  and git or tarball sources that only a transitive dependency names
+  (`blockExoticSubdeps`). The lock moves semver 6.3.1 to 6.3.2 and 7.8.5 to
+  7.8.6: 6.3.1 carries no provenance although earlier 7.x releases do, so the
+  policy rejected it, while 6.3.2 is attested.
+- pnpm's global virtual store was trialled and is not enabled: under it,
+  `tsc --noEmit` fails on `src/widgets/Timeseries.tsx` (TS2322, TS7006),
+  while the same tree passes without it.
+
 ## [0.8.3] — 2026-11-17
 
 ### Fixed

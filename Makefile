@@ -41,12 +41,14 @@ test-performance: ## Run the unsharded, single-worker browser performance phase 
 	pnpm exec playwright install chromium firefox webkit
 	pnpm test:performance
 
-validate: ## The gate — what CI runs, plus WebKit: deps, surface guard, version parity, lint, tests, builds, artifact checks.
+validate: ## The gate — what CI runs, plus WebKit: dependency-tool policy, deps, surface guard, version parity, lint, tests, builds, artifact checks.
+	scripts/check-dep-tools
 	pnpm install --frozen-lockfile
 	pnpm exec playwright install chromium firefox webkit
 	pnpm validate
 
 validate-checks: ## Run the gate's guards, unit tests, builds and artifact checks without browsers.
+	scripts/check-dep-tools
 	pnpm install --frozen-lockfile
 	pnpm validate:checks
 
