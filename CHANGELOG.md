@@ -17,6 +17,10 @@ Notable changes to medallion-terminal-core. Versions follow semver.
   (`blockExoticSubdeps`). The lock moves semver 6.3.1 to 6.3.2 and 7.8.5 to
   7.8.6: 6.3.1 carries no provenance although earlier 7.x releases do, so the
   policy rejected it, while 6.3.2 is attested.
+- Flox moves to Node 24.22.2 and Buf 1.75.0. Buf resolves in its own package
+  group so the fonts behind the browser baselines stay on their revision.
+  pnpm 12.23.0, Node 24.22.3 and Node 26 are parked until the catalog offers
+  them or Node 26 moves with its types and the engines floor.
 - pnpm's global virtual store was trialled and is not enabled: under it,
   `tsc --noEmit` fails on `src/widgets/Timeseries.tsx` (TS2322, TS7006),
   while the same tree passes without it.

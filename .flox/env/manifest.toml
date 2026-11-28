@@ -9,17 +9,24 @@ schema-version = "1.12.0"
 [install]
 # Node sits in its own package group so its pin resolves independently of
 # the fonts and linters below, which stay on whatever nixpkgs revision the
-# default group lands on.
+# default group lands on. Parked, review-by: 2026-12-31: Node 24.22.3 (the
+# catalog's newest nodejs_24 is 24.22.2) and the Node 26 line, which moves
+# together with @types/node and engines.node.
 nodejs.pkg-path = "nodejs_24"
-nodejs.version = "24.21.0"
+nodejs.version = "24.22.2"
 nodejs.pkg-group = "node"
-# pnpm must equal package.json `packageManager` (scripts/check-version.mjs
-# asserts it): pnpm otherwise downloads the declared version behind
-# Flox's back and Flox stops being the sole toolchain provider.
+# pnpm must equal package.json `packageManager` and its devEngines entry
+# (scripts/check-version.mjs asserts the first; pnpm itself refuses to run on
+# a mismatch with the second): pnpm otherwise downloads the declared version
+# behind Flox's back and Flox stops being the sole toolchain provider.
+# Parked, review-by: 2026-12-31: pnpm 12.23.0 (the catalog's newest is 12.9.0).
 pnpm.pkg-path = "pnpm"
 pnpm.version = "12.9.0"
+# Buf resolves in its own group so a Buf bump never moves the default group's
+# nixpkgs revision, and with it the pinned fonts every browser baseline uses.
 buf.pkg-path = "buf"
-buf.version = "1.73.0"
+buf.version = "1.75.0"
+buf.pkg-group = "buf"
 actionlint.pkg-path = "actionlint"
 actionlint.version = "1.7.12"
 # gitleaks backs `make audit` (the weekly audit.yml), never the gate. Its own
