@@ -10,6 +10,7 @@ Notable changes to medallion-terminal-core. Versions follow semver.
   Check both gate modes with mutation-tested release and CI plan guards.
   Check full Playwright reachability and release order, and pin CI and its slice plans.
   Pin the full validation and release plans and reject unsafe dry-run recipes and early publisher calls.
+  Keep plans stable and reject hidden Make prefixes, conditional releases, and YAML failure masking.
 
 - The gate starts with `scripts/check-dep-tools`, the fleet's dependency-tool
   check: pnpm is the only JavaScript package manager, no tracked file runs

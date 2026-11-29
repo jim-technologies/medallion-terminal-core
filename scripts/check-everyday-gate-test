@@ -430,4 +430,103 @@ mutate 'repin-fail:CI must keep a complete browser shard matrix' 'S4 browser sha
   'shard: [1, 2, 3, 4, 5, 6, 7, 8]' \
   'shard: [1, 2, 3, 4, 5, 6, 6, 8]' "$@"
 
+# Round 6 regressions. Every recipe runs in the isolated fixture above.
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate 'fail:recipe must not start with a Make expansion' 'B2 expanded prefix cannot ignore a full-test error' Makefile \
+  '	PLAYWRIGHT_PROJECTS=all pnpm validate' \
+  '	$(empty)-PLAYWRIGHT_PROJECTS=all pnpm validate' "$@"
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate 'fail:recipe must not start with a Make expansion' 'B2 release prerequisite cannot force a recipe during planning' Makefile \
+  '
+release:' \
+  '
+probe-prefix:
+	$(empty)+touch publisher-ran
+
+release: probe-prefix' "$@"
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate 'fail:recipe must not start with a Make expansion' 'B2 full prerequisite cannot force a recipe during planning' Makefile \
+  'validate-full: check-everyday-gate ## Run the gate on all three engines.' \
+  'validate-full: check-everyday-gate probe-prefix ## Run the gate on all three engines.
+probe-prefix:
+	$(empty)+touch publisher-ran' "$@"
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate 'fail:multi-line define is not allowed' 'B2 multi-line variable cannot inject a recipe prefix' Makefile \
+  '	PLAYWRIGHT_PROJECTS=all pnpm validate' \
+  '	@echo $(probe)
+	PLAYWRIGHT_PROJECTS=all pnpm validate
+
+private define probe
+normal
++touch publisher-ran
+endef' "$@"
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate 'fail:release prerequisites must be literal' 'S2 indented release rule is checked' Makefile \
+  'release: ##' \
+  ' release: $(empty) ##' "$@"
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate 'fail:release rules must not contain Make conditionals' 'B3 release recipe must be unconditional' Makefile \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE=' \
+  'ifeq (enabled,enabled)
+	$(MAKE) validate-full VALIDATE_FULL_SLICE=
+endif' "$@"
+mutate 'repin-fail:CI must propagate validation failures.' 'S1 re-pinned CI refuses quoted continue-on-error' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        "continue-on-error": true
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' "$@"
+mutate 'repin-fail:CI must propagate validation failures.' 'S1 re-pinned CI refuses explicit YAML keys' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        ? continue-on-error
+        : true
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' "$@"
+mutate 'repin-fail:CI must propagate validation failures.' 'S1 re-pinned CI refuses even an unrelated explicit key' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        ? name
+        : Fixture
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' "$@"
+mutate 'repin-fail:CI must propagate validation failures.' 'S1 re-pinned CI refuses escaped YAML keys' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        "continue-on-err\u006fr": true
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' "$@"
+mutate 'repin-fail:CI must propagate validation failures.' 'S1 re-pinned CI refuses continue-on-error on a job' .github/workflows/ci.yml \
+  '    runs-on: ubuntu-24.04' \
+  '    runs-on: ubuntu-24.04
+    continue-on-error: true' "$@"
+# shellcheck disable=SC2016 # Match literal GitHub Actions syntax.
+mutate 'repin-fail:CI must propagate validation failures.' 'S1 re-pinned CI refuses an expression-valued failure-masking key' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        continue-on-error: ${{ matrix.fixture }}
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' "$@"
+mutate 'repin-fail:CI must propagate validation failures.' 'S1 re-pinned CI refuses a failure-masking step key' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser
+      - continue-on-error: true
+        run: echo fixture' "$@"
+mutate 'repin-fail:CI must run make validate-full' 'S1 re-pinned CI refuses a continuation of the full gate command' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser
+          || true' "$@"
+mutate 'repin-fail:CI must run make validate-full' 'S2 re-pinned CI requires the full gate at the end of the run line' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser || true' "$@"
+
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate 'fail:release must run full validation before its publisher' 'B3 prerequisites alone cannot replace the validation recipe' Makefile \
+  'release: ## Tag and push vVERSION from a clean tree whose HEAD is on origin/main (Git-only distribution; no registry publish).
+	$(MAKE) validate-full VALIDATE_FULL_SLICE=' \
+  'release: validate-full' "$@"
+
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate 'fail:release rules must not contain Make conditionals' 'B3 release rule cannot be enclosed in a conditional' Makefile \
+  'release: ## Tag and push vVERSION from a clean tree whose HEAD is on origin/main (Git-only distribution; no registry publish).
+	$(MAKE) validate-full VALIDATE_FULL_SLICE=
+	node scripts/release.mjs' \
+  'ifeq (enabled,enabled)
+release: ## Tag and push vVERSION from a clean tree whose HEAD is on origin/main (Git-only distribution; no registry publish).
+	$(MAKE) validate-full VALIDATE_FULL_SLICE=
+	node scripts/release.mjs
+
+probe-empty:
+endif' "$@"
+
 ((failures == 0))
