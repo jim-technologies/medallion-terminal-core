@@ -65,14 +65,14 @@ $(error Unknown VALIDATE_FULL_SLICE: $(VALIDATE_FULL_SLICE))
 endif
 validate-full: $(VALIDATE_FULL_SLICE)
 else
-validate-full: ## Run the gate on all three engines.
+validate-full: check-everyday-gate ## Run the gate on all three engines.
 	scripts/check-dep-tools
 	pnpm install --frozen-lockfile
 	pnpm exec playwright install chromium firefox webkit
 	PLAYWRIGHT_PROJECTS=all pnpm validate
 endif
 
-validate-checks: ## Run the gate's guards, unit tests, builds and artifact checks without browsers.
+validate-checks: check-everyday-gate ## Run the gate's guards, unit tests, builds and artifact checks without browsers.
 	scripts/check-dep-tools
 	pnpm install --frozen-lockfile
 	pnpm validate:checks
@@ -97,3 +97,7 @@ generate: ## Regenerate proto-derived types (validate fails if committed output 
 release: ## Tag and push vVERSION from a clean tree whose HEAD is on origin/main (Git-only distribution; no registry publish).
 	$(MAKE) validate-full VALIDATE_FULL_SLICE=
 	node scripts/release.mjs
+
+.PHONY: pin-everyday-gate
+pin-everyday-gate: ## Refresh reviewed CI and validation pins.
+	@scripts/check-everyday-gate --pin "$(MAKE_COMMAND)" chromium .

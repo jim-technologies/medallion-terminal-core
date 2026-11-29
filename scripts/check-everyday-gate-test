@@ -4,17 +4,28 @@ set -euo pipefail
 # Exercise the actual guard and dry-run Makefile in an isolated fixture.
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/check-everyday-gate.XXXXXX")
 trap 'rm -rf "$fixture"' EXIT
-for path in Makefile scripts/check-everyday-gate package.json .github/workflows/ci.yml; do
+for path in Makefile scripts/check-everyday-gate package.json scripts/everyday-gate.sha256 .github/workflows/ci.yml .flox/env/manifest.toml playwright.config.ts; do
   mkdir -p "$fixture/$(dirname "$path")"
   cp -R "$path" "$fixture/$path"
 done
 cd "$fixture"
+
+cat >scripts/release.mjs <<'STUB'
+import { writeFileSync } from 'node:fs'
+writeFileSync('publisher-ran', '')
+process.exit(1)
+STUB
 
 failures=0
 check() {
   local expected=$1 label=$2 output status=0 actual=pass
   shift 2
   output=$(scripts/check-everyday-gate "$@" 2>&1) || status=$?
+  if [[ -e publisher-ran ]]; then
+    printf 'FAIL %s: dry run executed the publisher\n' "$label" >&2
+    failures=$((failures + 1))
+    rm publisher-ran
+  fi
   case $status in
     0) actual=pass ;;
     1) actual=fail ;;
@@ -42,7 +53,14 @@ mutate() {
   fi
   changed=${original/"$before"/"$after"}
   printf '%s' "${changed%.}" >"$file"
-  check "$expected" "$label" "$@"
+  if [[ "$expected" == pass && "$file" == .github/workflows/ci.yml && -f scripts/everyday-gate.sha256 ]]; then
+    cp scripts/everyday-gate.sha256 saved-pins
+    "$1" --no-print-directory pin-everyday-gate
+    check "$expected" "$label" "$@"
+    mv saved-pins scripts/everyday-gate.sha256
+  else
+    check "$expected" "$label" "$@"
+  fi
   printf '%s' "${original%.}" >"$file"
 }
 
@@ -144,5 +162,62 @@ mutate pass 'CI adds WebKit to performance' .github/workflows/ci.yml \
       PLAYWRIGHT_PROJECTS: chromium,firefox' \
   '# The same project selection as the behavior shards, for the same reason.
       PLAYWRIGHT_PROJECTS: chromium,firefox,webkit' "$@"
+
+# shellcheck disable=SC2016 # Match literal Make or shell syntax.
+mutate fail 'recursive dry run must never invoke publisher' Makefile \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE=
+	node scripts/release.mjs' \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE= && node scripts/release.mjs' "$@"
+# shellcheck disable=SC2016 # Match literal Make or shell syntax.
+mutate fail 'release must not push before validation' Makefile \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE=' \
+  '	git push origin HEAD:refs/tags/v0.0.0-probe
+	$(MAKE) validate-full VALIDATE_FULL_SLICE=' "$@"
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate fail 'release rejects ignored recursive errors' Makefile \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE=' \
+  '	-$(MAKE) validate-full VALIDATE_FULL_SLICE=' "$@"
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate fail 'release rejects make ignore-errors option' Makefile \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE=' \
+  '	$(MAKE) --ignore-errors validate-full VALIDATE_FULL_SLICE=' "$@"
+# shellcheck disable=SC2016 # Match literal Make syntax.
+mutate fail 'release rejects a recursive fallback' Makefile \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE=' \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE= || true' "$@"
+mutate fail 'Make cannot ignore every error' Makefile \
+  '.DEFAULT_GOAL := help' \
+  '.IGNORE:
+.DEFAULT_GOAL := help' "$@"
+mutate fail 'Make cannot change flags or detect dry runs' Makefile \
+  '.DEFAULT_GOAL := help' \
+  'MAKEFLAGS += -i
+.DEFAULT_GOAL := help' "$@"
+mutate fail 'Make cannot combine recipes in one shell' Makefile \
+  '.DEFAULT_GOAL := help' \
+  '.ONESHELL:
+.DEFAULT_GOAL := help' "$@"
+mutate fail 'full gate requires the guard' Makefile \
+  'validate-full: check-everyday-gate' \
+  'validate-full:' "$@"
+mutate fail 'CI custom shell requires a visible pin change' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full' \
+  '        shell: true {0}
+        run: flox activate -- make validate-full' "$@"
+mutate pass 'renamed CI job passes with refreshed pins' .github/workflows/ci.yml \
+  '  checks:' \
+  '  gate_2:' "$@"
+mutate fail 'behavior suite cannot mask failure' package.json \
+  '--output test-results/behavior' \
+  '--output test-results/behavior; true' "$@"
+mutate fail 'behavior suite cannot list tests instead of running them' package.json \
+  'playwright test --grep-invert @performance' \
+  'playwright test --list --grep-invert @performance' "$@"
+mutate fail 'local full validation cannot select one shard' package.json \
+  'PLAYWRIGHT_SHARD=1/1 pnpm test:browser' \
+  'PLAYWRIGHT_SHARD=1/8 pnpm test:browser' "$@"
+mutate fail 'CI checks slice plan must stay pinned' Makefile \
+  '	pnpm validate:checks' \
+  '	pnpm lint' "$@"
 
 ((failures == 0))

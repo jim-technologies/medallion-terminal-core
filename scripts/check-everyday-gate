@@ -1,27 +1,164 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Inspect the recipes without running validation or publication.
-make_plan() {
-  "$1" --no-print-directory -n "${@:2}"
+# Check Make syntax that a dry run would hide or execute.
+preflight() {
+  local publisher=$1 recursive_target=$2 slice_arg=$3
+  shift 3
+  awk -v publisher="$publisher" -v target="$recursive_target" -v slice="$slice_arg" '
+    function reject(message) {
+      print FILENAME ":" FNR ": " message > "/dev/stderr"
+      bad = 1
+    }
+    function recipe(command) {
+      sub(/^[[:space:]]*@?[[:space:]]*/, "", command)
+      if (command ~ /^[@+-]*[+-]/) reject("error-ignoring or forced recipe prefix")
+      if (command ~ /[$][(]MAKE[)]|[$][{]MAKE[}]/) {
+        if (command !~ /^[$]([(]MAKE[)]|[{]MAKE[}])[[:space:]]+(-k[[:space:]]+)?(check-everyday-gate|validate-everyday|validate-full|release-check)([[:space:]]+VALIDATE_FULL_SLICE=)?[[:space:]]*$/)
+          reject("recursive Make must be a standalone gate command")
+      }
+      if (release) {
+        sub(/[[:space:]]+$/, "", command)
+        release_lines++
+        if (command == publisher && !published) published = 1
+        else if (!published && release_lines == 1) {
+          recursive = sub(/^[$]([(]MAKE[)]|[{]MAKE[}])[[:space:]]+(-k[[:space:]]+)?/, "", command)
+          if (!recursive || command != target slice) reject("release must run full validation before its publisher")
+        } else reject("unexpected release command")
+      }
+    }
+    FNR == 1 { release = 0 }
+    { line = $0
+      while (line ~ /\\$/ && (getline next_line) > 0) {
+        sub(/\\$/, "", line)
+        line = line " " next_line
+      }
+    }
+    line ~ /^[ ]*#/ { next }
+    line ~ /(^|[^[:alnum:]_])(MAKEFLAGS|GNUMAKEFLAGS|MAKEFILES)([^[:alnum:]_]|$)|^[[:space:]]*[.](IGNORE|ONESHELL|RECIPEPREFIX)([[:space:]:+?=]|$)/ {
+      reject("unsafe Make directive or MAKEFLAGS")
+    }
+    line ~ /(^|[^$])[$][({](shell|eval|file)[[:space:]]/ {
+      reject("Make must not execute functions with side effects during planning")
+    }
+    line ~ /^\t/ { recipe(line); next }
+    line ~ /(^|[[:space:]])(SHELL|[.]SHELLFLAGS)[[:space:]]*[:+?]?=/ &&
+      line !~ /^(SHELL := bash|[.]SHELLFLAGS := -euo pipefail -c)$/ {
+      reject("unexpected Make shell override")
+    }
+    line ~ /(^|[[:space:]])MAKE[[:space:]]*[:+?]?=/ ||
+      line ~ /^[[:space:]]*[^#=]+!=/ {
+      reject("unsafe Make assignment")
+    }
+    line ~ /^[[:space:]]*(-?include|sinclude)[[:space:]]/ && !(ARGC > 2 && line == "include make/*.mk") {
+      reject("uninspected Make include")
+    }
+    { sub(/#.*/, "", line) }
+    line ~ /^[[:space:]]*$/ { next }
+    {
+      release = line ~ /^release[[:space:]]*:([^=]|$)/
+      if (release && line ~ /;/) reject("release requires separate recipe lines")
+      if (line ~ /^[^=:#]+:[^=]*;/) {
+        sub(/^[^;]*;/, "", line)
+        recipe(line)
+      }
+    }
+    END {
+      if (!published) reject("release must have one publisher")
+      exit bad
+    }
+  ' "$@"
 }
 
-# Require every full-gate recipe line before the first publishing command.
-check_release_order() {
-  local full=$1 release=$2 publisher=$3
-  if ! awk -v publisher="$publisher" '
-    NR == FNR { checks[++count] = $0; next }
-    $0 ~ publisher {
-      published = 1
-      exit
-    }
-    $0 == checks[done + 1] { done++ }
-    END { exit (!published || !count || done != count) }
-  ' <(printf '%s\n' "$full") <(printf '%s\n' "$release"); then
-    echo "Release must complete full validation before publishing." >&2
+# Inspect validation plans only after the static preflight has succeeded.
+make_plan() {
+  local output
+  output=$(env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS -u MAKEFILES "$1" --no-print-directory -n "${@:2}") || return
+  reject_masking "$output" || return
+  printf '%s\n' "$output"
+}
+
+reject_masking() {
+  if grep -En '([|][|]|;)[[:space:]]*(true|:|exit[[:space:]]+0)([^[:alnum:]_-]|$)|(^|[;|&[:space:]])set[[:space:]]+[+]e([^[:alnum:]_-]|$)' <<<"$1" >&2; then
+    echo "Validation must propagate failures." >&2
     return 1
   fi
 }
+
+# Prerequisites shared by release and validate-full may run earlier in release.
+check_release_plan() {
+  if ! awk -v publisher="$3" '
+    NR == FNR { required[$0]++; next }
+    $0 == publisher { published++; next }
+    !published { required[$0]-- }
+    END {
+      for (line in required) if (required[line] > 0) exit 1
+      exit (published != 1)
+    }
+  ' <(printf '%s\n' "$1") <(printf '%s\n' "$2") ||
+    grep -Eq '(^|[;&|[:space:]])((git[[:space:]]+(push|tag))|(gh[[:space:]]+release)|((docker|oras)[[:space:]]+push)|(wrangler[[:space:]]+deploy))([[:space:]]|$)' <<<"$2"; then
+    echo "Release must complete full validation before its one publisher." >&2
+    return 1
+  fi
+}
+
+pin_record() {
+  local label=$1 hash
+  shift
+  # Normalize only CRLF. YAML block scalars and shell plans can use whitespace.
+  hash=$(sed 's/\r$//' "$@" | sha256sum) || return
+  printf '%s  %s\n' "${hash%% *}" "$label"
+}
+
+check_pin() {
+  local record=$1
+  if ! grep -Fxq -- "$record" scripts/everyday-gate.sha256; then
+    printf '%s changed. Review the change and run make pin-everyday-gate.\n' "${record#*  }" >&2
+    return 1
+  fi
+}
+
+pin_mode=check
+if [[ ${1:-} == --pin ]]; then
+  pin_mode='write'
+  shift
+fi
+check_browser_options() {
+  local scripts=$1
+  reject_masking "$scripts" || return
+  if grep -En '(^|[;&|[:space:]])exit[[:space:]]+0([^[:digit:]]|$)|(^|[[:space:]])--(list|only-changed|last-failed|pass-with-no-tests|shard)([=[:space:]\047"]|$)' <<<"$scripts" ||
+    ! awk '
+      BEGIN { RS = "[;&|\n]+" }
+      { for (i = 1; i <= NF; i++) {
+        if ($i ~ /^PLAYWRIGHT_SHARD=/ && $i != "PLAYWRIGHT_SHARD=1/1") bad = 1
+        if ($i ~ /^--grep-invert(=|$)/ && ($0 !~ /test-results\/behavior/ ||
+          ($i != "--grep-invert=@performance" && !($i == "--grep-invert" && $(i + 1) == "@performance")))) bad = 1
+        if ($i ~ /^--grep(=|$)/ && ($0 !~ /test-results\/performance/ ||
+          ($i != "--grep=@performance" && !($i == "--grep" && $(i + 1) == "@performance")))) bad = 1
+      } }
+      END { exit bad }
+    ' <<<"$scripts" ||
+    grep -En '^[[:space:]]*(grep|grepInvert):' "$package_dir/playwright.config.ts"; then
+    echo "Full validation must run the unfiltered and unsharded browser suites." >&2
+    return 1
+  fi
+}
+
+preflight 'node scripts/release.mjs' validate-full ' VALIDATE_FULL_SLICE=' Makefile
+
+workflow=.github/workflows/ci.yml
+pins=$(pin_record "$workflow" "$workflow")
+for slice in validate-checks test-storybook test-browser test-performance; do
+  plan=$(make_plan "$1" validate-full "VALIDATE_FULL_SLICE=$slice" MAKE_COMMAND=make)
+  pins+=$'\n'"$(pin_record "Makefile (validate-full VALIDATE_FULL_SLICE=$slice)" <<<"$plan")"
+done
+if [[ "$pin_mode" == write ]]; then
+  printf '%s\n' "$pins" >scripts/everyday-gate.sha256
+  exit 0
+fi
+while IFS= read -r record; do
+  check_pin "$record"
+done <<<"$pins"
 
 # Follow package scripts from the browser-selected command in this recipe.
 browser_scripts() {
@@ -64,7 +201,8 @@ fi
 
 check_full() {
   local plan=$1 target=$2 scripts
-  scripts="$(browser_scripts all "$plan")"
+  scripts="$(browser_scripts '' "$plan")"
+  check_browser_options "$plan"$'\n'"$scripts" || return
   # Match the Playwright command itself, including the existing browser wrappers.
   if ! grep -Eq "(^|[;&][[:space:]]*)([[:alnum:]_]+=[^[:space:]]+[[:space:]]+)*((([.]/)?scripts/browser-phase (sh -c ')?|pnpm exec )?playwright test)([[:space:]]|$)" <<<"$scripts"; then
     echo "$target must reach Playwright tests with all projects selected." >&2
@@ -85,91 +223,20 @@ check_full() {
 }
 
 full_plan="$(make_plan "$1" validate-full VALIDATE_FULL_SLICE=)"
+if ! grep -Eq '^scripts/check-everyday-gate[[:space:]]' <<<"$full_plan"; then
+  echo "Full validation must run check-everyday-gate." >&2
+  exit 1
+fi
 release_plan="$(make_plan "$1" release VALIDATE_FULL_SLICE=test-browser)"
 check_full "$full_plan" validate-full
 check_full "$release_plan" release
-check_release_order "$full_plan" "$release_plan" '(^|[[:space:];&])node[[:space:]]+scripts/release[.]mjs([[:space:];&]|$)'
-
-# Pin the gate commands to their jobs and reject steps that can skip or mask them.
-if ! awk '
-  function finish_step() {
-    if (required_step && weakened) bad = 1
-    required_step = weakened = 0
-  }
-  BEGIN {
-    command = "flox activate -- make validate-full"
-    expected["checks"] = command " VALIDATE_FULL_SLICE=validate-checks"
-    expected["storybook"] = command " VALIDATE_FULL_SLICE=test-storybook"
-    expected["browser"] = command " VALIDATE_FULL_SLICE=test-browser"
-    expected["performance"] = command " VALIDATE_FULL_SLICE=test-performance"
-  }
-  /^jobs:[[:space:]]*$/ { jobs = 1; next }
-  /^[^ #]/ { jobs = 0 }
-  jobs && /^  [a-z-]+:[[:space:]]*$/ {
-    finish_step()
-    job = $1
-    sub(/:$/, "", job)
-    steps = 0
-  }
-  jobs && /^    steps:[[:space:]]*$/ { steps = 1 }
-  function weak_option(line) {
-    return line ~ /if:/ || line !~ /continue-on-error:[[:space:]]*false[[:space:]]*$/
-  }
-  jobs && /^    (continue-on-error|if):/ && job in expected && weak_option($0) { bad = 1 }
-  jobs && steps && /^      - / { finish_step() }
-  jobs && steps && /^      (  |- )run:/ {
-    run = $0
-    sub(/^[[:space:]]*(-[[:space:]]+)?run:[[:space:]]*/, "", run)
-    sub(/[[:space:]]+$/, "", run)
-    if (job in expected && run == expected[job]) {
-      found[job]++
-      required_step = 1
-    }
-  }
-  jobs && steps && /^      (  |- )(continue-on-error|if):/ && weak_option($0) { weakened = 1 }
-  /^[[:space:]]*#/ { next }
-  /(^|[[:space:]])make[[:space:]]+validate(-everyday)?([^[:alnum:]_-]|$)/ { bad = 1 }
-  jobs && (job == "browser" || job == "performance") && /PLAYWRIGHT_PROJECTS:/ {
-    if ($0 !~ /^      PLAYWRIGHT_PROJECTS:/) bad = 1
-    projects[job]++
-    delete engine
-    count = split($2, names, ",")
-    for (i = 1; i <= count; i++) engine[names[i]] = 1
-    if (!engine["chromium"] || !engine["firefox"]) bad = 1
-  }
-  jobs && job == "browser" && /^        shard:/ {
-    matrix++
-    line = $0
-    gsub(/[[:space:]]/, "", line)
-    if (line !~ /^shard:\[[1-9][0-9]*(,[1-9][0-9]*)*\]$/) bad = 1
-    sub(/^shard:\[/, "", line)
-    sub(/\]$/, "", line)
-    shard_count = split(line, shards, ",")
-    for (i = 1; i <= shard_count; i++) indices[shards[i]] = 1
-  }
-  jobs && job == "browser" && /PLAYWRIGHT_SHARD:/ {
-    shard++
-    if ($0 !~ /^      PLAYWRIGHT_SHARD: \$\{\{ matrix[.]shard \}\}\/[1-9][0-9]*[[:space:]]*$/) bad = 1
-    denominator = $0
-    sub(/^.*\//, "", denominator)
-  }
-  END {
-    finish_step()
-    for (job in expected) if (found[job] != 1) bad = 1
-    if (matrix != 1 || shard != 1 || projects["browser"] != 1 || projects["performance"] != 1) bad = 1
-    if (shard_count < 8 || denominator + 0 != shard_count) bad = 1
-    for (i = 1; i <= shard_count; i++) if (!(i in indices)) bad = 1
-    exit bad
-  }
-' .github/workflows/ci.yml; then
-  echo "CI must run the required full validation steps without skips or masked failures." >&2
-  exit 1
-fi
+check_release_plan "$full_plan" "$release_plan" 'node scripts/release.mjs'
 
 # Verify that the sliced recipes reach Playwright and honor CI's browser selection.
 for slice in test-browser test-performance; do
   plan="$(make_plan "$1" validate-full "VALIDATE_FULL_SLICE=$slice")"
   scripts="$(browser_scripts '' "$plan")"
+  check_browser_options "$scripts"
   if ! grep -Eq 'browser-phase playwright test([[:space:]]|$)' <<<"$scripts" ||
     grep -Eq '(^|[[:space:]])PLAYWRIGHT_PROJECTS=|playwright test .*--project(=|[[:space:]]|$)' <<<"$scripts" ||
     { [[ "$slice" == test-browser ]] && grep -Eq '(^|[[:space:]])PLAYWRIGHT_SHARD=' <<<"$scripts"; }; then

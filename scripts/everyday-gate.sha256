@@ -1,0 +1,5 @@
+b4a3ae77738ced8e190e7058bc17dd510a1ee2d4dc36525c2b9e8ceb39871b6a  .github/workflows/ci.yml
+33e16a8808760660377fb44bdcac31b9c6aae6cae0f320f2dc244d2364f64d9e  Makefile (validate-full VALIDATE_FULL_SLICE=validate-checks)
+0894211865a98f69b02ca6c6ed54e7727b6b329fea5e663d4bbd5a420f1af71c  Makefile (validate-full VALIDATE_FULL_SLICE=test-storybook)
+67b1d66155ddb799757d12f83be4d16b5c3e386bb78729308856a4a5b9c8dff6  Makefile (validate-full VALIDATE_FULL_SLICE=test-browser)
+bdf2528f5aaa9810ad66ed570429091a568330bacadbb2a613ed7eba5c4206d8  Makefile (validate-full VALIDATE_FULL_SLICE=test-performance)
