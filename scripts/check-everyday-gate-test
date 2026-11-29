@@ -4,7 +4,7 @@ set -euo pipefail
 # Exercise the actual guard and dry-run Makefile in an isolated fixture.
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/check-everyday-gate.XXXXXX")
 trap 'rm -rf "$fixture"' EXIT
-for path in GNUmakefile Makefile .flox/env.json scripts/check-everyday-gate package.json scripts/everyday-gate.sha256 .github/workflows/ci.yml .flox/env/manifest.toml .flox/env/manifest.lock playwright.config.ts; do
+for path in GNUmakefile Makefile .flox/env.json scripts/check-everyday-gate package.json scripts/everyday-gate.sha256 .github/workflows/ci.yml .flox/env/manifest.toml .flox/env/manifest.lock playwright.config.ts pnpm-workspace.yaml scripts/browser-phase; do
   mkdir -p "$fixture/$(dirname "$path")"
   cp -R "$path" "$fixture/$path"
 done
@@ -83,6 +83,29 @@ mutate() {
 }
 
 check pass 'baseline' "$@"
+
+cp pnpm-workspace.yaml saved-gate-config
+printf '\n%s\n' 'scriptShell: /bin/true' >>pnpm-workspace.yaml
+check 'fail:pnpm-workspace.yaml (bytes) changed.' 'R11 pins pnpm-workspace.yaml byte for byte' "$@"
+mv saved-gate-config pnpm-workspace.yaml
+
+cp scripts/browser-phase saved-gate-config
+printf '%s\n' '#!/bin/sh' 'exit 0' >scripts/browser-phase
+check 'fail:scripts/browser-phase (bytes) changed.' 'R11 pins scripts/browser-phase byte for byte' "$@"
+mv saved-gate-config scripts/browser-phase
+
+for config in {.npmrc,.yarnrc,.yarnrc.yml,.pnpmfile.cjs,.pnpmfile.mjs} \
+  nested/.npmrc; do
+  mkdir -p "$(dirname "$config")"
+  if [[ "$config" == *.npmrc ]]; then
+    printf '%s\n' 'script-shell=/bin/true' >"$config"
+  else
+    ln -s missing-config "$config"
+  fi
+  check "fail:Remove unsupported gate configuration ${config#./}." "R11 refuses $config" "$@"
+  rm "$config"
+done
+
 mutate fail 'everyday installs WebKit' Makefile \
   $'playwright install chromium\n\tPLAYWRIGHT_PROJECTS=chromium' \
   $'playwright install chromium webkit\n\tPLAYWRIGHT_PROJECTS=chromium' "$@"

@@ -15,3 +15,5 @@ e2afe13b4da3cc7298781bdbddca41f8af8b82e7ccc10844e1fe87be318444ff  ./package.json
 0142adddf7379adf8e9a77cd195dcce8843b4da48b09ef691c5cfc7c7e01c14d  .flox/env.json (bytes)
 63e407dcdc824807e34b205e4746fb84db15394aa1fa551406f8087d01c819c8  .flox/env/manifest.toml (bytes)
 e63dc889edeff34f674b8272264e593de16c103b844479aa651bc6762ccf8e4e  Makefile (bytes)
+dff9cec4403ec013ea39d9e59fc2fccfa354a782ec8f714d1ddbed5e8c6f79e3  pnpm-workspace.yaml (bytes)
+7694c44edaf1d573ff9efa27468acaa81b32bd6063d9177a2674b527dc1c900d  scripts/browser-phase (bytes)
