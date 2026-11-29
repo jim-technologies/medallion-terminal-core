@@ -44,6 +44,7 @@ test-performance: ## Run the unsharded, single-worker browser performance phase 
 .PHONY: validate-everyday validate-full
 validate: ## Run the everyday gate.
 	@scripts/check-everyday-gate "$(MAKE_COMMAND)" chromium . validate
+	@scripts/check-everyday-gate-test "$(MAKE_COMMAND)" chromium . validate
 	$(MAKE) validate-everyday
 
 validate-everyday:

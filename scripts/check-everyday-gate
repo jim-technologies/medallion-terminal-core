@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Expand only the everyday target and its prerequisites, never the full gate.
-plan="$("$1" --no-print-directory -n validate-everyday)"
+# Inspect the recipes without running validation or publication.
+make_plan() {
+  "$1" --no-print-directory -n "${@:2}"
+}
+
+plan="$(make_plan "$1" validate)"
 projects=$2
 # Follow package-script calls reached by the everyday browser gate.
-scripts="$(node - "$3" "$4" <<'NODE'
+scripts="$(
+  node - "$3" "$4" <<'NODE'
 const { scripts } = require(require('node:path').resolve(process.argv[2], 'package.json'))
 const visited = new Set()
 function printScript(name) {
@@ -27,7 +32,51 @@ if [[ "$plan" != *"PLAYWRIGHT_PROJECTS=$projects "* ]]; then
 fi
 plan+=$'\n'"$scripts"
 
-if printf '%s\n' "$plan" | grep -Ein -- '(^|[[:space:]])-count([=[:space:]]+)1([^[:digit:]]|$)|(^|[^[:alnum:]_])(firefox|webkit)([^[:alnum:]_]|$)|PLAYWRIGHT_PROJECTS=.?all([^[:alnum:]_]|$)'; then
+if printf '%s\n' "$plan" | grep -Ein -- '(^|[=[:space:]])-count([=[:space:]]+)1([^[:digit:]]|$)|(^|[^[:alnum:]_])(firefox|webkit)([^[:alnum:]_]|$)|PLAYWRIGHT_PROJECTS=.?all([^[:alnum:]_]|$)'; then
   echo "The everyday gate must use cached Go tests and Chromium." >&2
+  exit 1
+fi
+
+check_full() {
+  local target=$1 plan
+  plan="$(make_plan "$2" "$target" "$3")"
+  if ! grep -Eq '(^|[[:space:]])playwright install chromium firefox webkit[[:space:]]*$' <<<"$plan" ||
+    ! grep -Eq '(^|[[:space:]])PLAYWRIGHT_PROJECTS=all([[:space:]]|$)' <<<"$plan" ||
+    ! awk '
+      { for (i = 1; i <= NF; i++) {
+        if ($i ~ /^PLAYWRIGHT_PROJECTS=/ && $i != "PLAYWRIGHT_PROJECTS=all") bad = 1
+        if ($0 ~ /playwright test/ && $i ~ /^--project(=|$)/) bad = 1
+      } }
+      END { exit bad }
+    ' <<<"$plan"$'\n'"$scripts"; then
+    echo "$target must install Chromium, Firefox and WebKit and select all projects." >&2
+    return 1
+  fi
+}
+
+check_full validate-full "$1" VALIDATE_FULL_SLICE=
+# Even a caller requesting a CI slice must get the full release gate.
+check_full release "$1" VALIDATE_FULL_SLICE=test-browser
+
+workflow=.github/workflows/ci.yml
+for slice in validate-checks test-storybook test-browser test-performance; do
+  if ! grep -Eq "^[[:space:]]*run: flox activate -- make validate-full VALIDATE_FULL_SLICE=${slice}[[:space:]]*$" "$workflow"; then
+    echo "CI must run make validate-full for $slice." >&2
+    exit 1
+  fi
+done
+if grep -Eq '^[[:space:]]*run:.*[[:space:]]make[[:space:]]+validate(-everyday)?([[:space:]]|$)' "$workflow"; then
+  echo "CI must use make validate-full." >&2
+  exit 1
+fi
+if ! awk '
+  /^  [a-z-]+:$/ { job = $1 }
+  /^[[:space:]]+PLAYWRIGHT_PROJECTS:/ {
+    if ($2 == "chromium,firefox") covered[job]++
+    else if (job == "browser:" || job == "performance:") bad = 1
+  }
+  END { exit (bad || covered["browser:"] != 1 || covered["performance:"] != 1) }
+' "$workflow"; then
+  echo "CI browser shards and performance checks must select Chromium and Firefox." >&2
   exit 1
 fi

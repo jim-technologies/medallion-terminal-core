@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Exercise the actual guard and dry-run Makefile in an isolated fixture.
+fixture=$(mktemp -d "${TMPDIR:-/tmp}/check-everyday-gate.XXXXXX")
+trap 'rm -rf "$fixture"' EXIT
+for path in Makefile scripts/check-everyday-gate package.json .github/workflows/ci.yml; do
+  mkdir -p "$fixture/$(dirname "$path")"
+  cp -R "$path" "$fixture/$path"
+done
+cd "$fixture"
+
+failures=0
+check() {
+  local expected=$1 label=$2 output status=0 actual=pass
+  shift 2
+  output=$(scripts/check-everyday-gate "$@" 2>&1) || status=$?
+  case $status in
+    0) actual=pass ;;
+    1) actual=fail ;;
+    *) actual="error $status" ;;
+  esac
+  if [[ "$actual" != "$expected" ]]; then
+    printf 'FAIL %s: expected %s, got %s\n%s\n' "$label" "$expected" "$actual" "$output" >&2
+    failures=$((failures + 1))
+  else
+    printf 'PASS %s (%s)\n' "$label" "$actual"
+  fi
+}
+
+mutate() {
+  local expected=$1 label=$2 file=$3 before=$4 after=$5 original changed
+  shift 5
+  # Preserve the trailing newline while substituting the first literal match.
+  original=$(
+    cat "$file"
+    printf '.'
+  )
+  if [[ "$original" != *"$before"* || "$before" == "$after" ]]; then
+    printf 'Fixture did not change %s: %s\n' "$file" "$label" >&2
+    exit 1
+  fi
+  changed=${original/"$before"/"$after"}
+  printf '%s' "${changed%.}" >"$file"
+  check "$expected" "$label" "$@"
+  printf '%s' "${original%.}" >"$file"
+}
+
+check pass 'baseline' "$@"
+mutate fail 'everyday installs WebKit' Makefile \
+  $'playwright install chromium\n\tPLAYWRIGHT_PROJECTS=chromium' \
+  $'playwright install chromium webkit\n\tPLAYWRIGHT_PROJECTS=chromium' "$@"
+mutate fail 'everyday selects all' Makefile \
+  'PLAYWRIGHT_PROJECTS=chromium pnpm validate' \
+  'PLAYWRIGHT_PROJECTS=all pnpm validate' "$@"
+mutate fail 'everyday drops project selection' Makefile \
+  'PLAYWRIGHT_PROJECTS=chromium pnpm validate' \
+  'pnpm validate' "$@"
+mutate fail 'reached script selects all' package.json \
+  'PLAYWRIGHT_SHARD=1/1 pnpm test:browser' \
+  'PLAYWRIGHT_SHARD=1/1 PLAYWRIGHT_PROJECTS=all pnpm test:browser' "$@"
+mutate fail 'reached script selects WebKit' package.json \
+  'scripts/browser-phase playwright test --grep-invert @performance' \
+  'scripts/browser-phase playwright test --project=webkit --grep-invert @performance' "$@"
+mutate pass 'full-only adds an uncached Go test' Makefile \
+  'PLAYWRIGHT_PROJECTS=all pnpm validate' \
+  $'PLAYWRIGHT_PROJECTS=all pnpm validate\n\tgo test -count=1 ./...' "$@"
+mutate fail 'full selects only Chromium' Makefile \
+  'PLAYWRIGHT_PROJECTS=all pnpm validate' \
+  'PLAYWRIGHT_PROJECTS=chromium pnpm validate' "$@"
+mutate fail 'CI browser shard drops Firefox' .github/workflows/ci.yml \
+  'PLAYWRIGHT_PROJECTS: chromium,firefox' \
+  'PLAYWRIGHT_PROJECTS: chromium' "$@"
+mutate fail 'CI performance drops Firefox' .github/workflows/ci.yml \
+  $'# The same project selection as the behavior shards, for the same reason.\n      PLAYWRIGHT_PROJECTS: chromium,firefox' \
+  $'# The same project selection as the behavior shards, for the same reason.\n      PLAYWRIGHT_PROJECTS: chromium' "$@"
+# shellcheck disable=SC2016 # Match literal Makefile syntax.
+mutate fail 'release drops full validation' Makefile \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE=' \
+  '	@true' "$@"
+# shellcheck disable=SC2016 # Match literal Makefile syntax.
+mutate fail 'release uses everyday validation' Makefile \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE=' \
+  '	$(MAKE) validate' "$@"
+mutate fail 'full install drops firefox' Makefile \
+  $'playwright install chromium firefox webkit\n\tPLAYWRIGHT_PROJECTS=all' \
+  $'playwright install chromium webkit\n\tPLAYWRIGHT_PROJECTS=all' "$@"
+mutate fail 'full install drops webkit' Makefile \
+  $'playwright install chromium firefox webkit\n\tPLAYWRIGHT_PROJECTS=all' \
+  $'playwright install chromium firefox\n\tPLAYWRIGHT_PROJECTS=all' "$@"
+mutate fail 'CI uses everyday validation for validate-checks' .github/workflows/ci.yml \
+  'run: flox activate -- make validate-full VALIDATE_FULL_SLICE=validate-checks' \
+  'run: flox activate -- make validate VALIDATE_FULL_SLICE=validate-checks' "$@"
+mutate fail 'CI uses everyday validation for test-storybook' .github/workflows/ci.yml \
+  'run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-storybook' \
+  'run: flox activate -- make validate VALIDATE_FULL_SLICE=test-storybook' "$@"
+mutate fail 'CI uses everyday validation for test-browser' .github/workflows/ci.yml \
+  'run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  'run: flox activate -- make validate VALIDATE_FULL_SLICE=test-browser' "$@"
+mutate fail 'CI uses everyday validation for test-performance' .github/workflows/ci.yml \
+  'run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-performance' \
+  'run: flox activate -- make validate VALIDATE_FULL_SLICE=test-performance' "$@"
+
+# shellcheck disable=SC2016 # Match literal Makefile syntax.
+mutate fail 'release honors a narrowed caller slice' Makefile \
+  '$(MAKE) validate-full VALIDATE_FULL_SLICE=' \
+  '$(MAKE) validate-full' "$@"
+
+((failures == 0))
