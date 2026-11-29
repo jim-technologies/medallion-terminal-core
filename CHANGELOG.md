@@ -13,6 +13,7 @@ Notable changes to medallion-terminal-core. Versions follow semver.
   Reject Make syntax that lets full validation depend on how Make was invoked.
   Require a visible re-pin for Makefile and Flox manifest edits, and reject unsafe Make startup settings.
   Prevent implicit Makefile remakes, verify the complete pin list, announce changed pins, and check the Flox lock.
+  Pin GNU Make’s default entry point and Flox environment metadata, and reject new lock hook exports.
   Keep plans stable and reject hidden Make prefixes, conditional releases, and YAML failure masking.
 
 - The gate starts with `scripts/check-dep-tools`, the fleet's dependency-tool

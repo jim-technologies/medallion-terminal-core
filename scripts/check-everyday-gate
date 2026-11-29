@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ -e GNUmakefile || -L GNUmakefile || -e makefile || -L makefile ]]; then
-  echo "Only Makefile may define validation: remove GNUmakefile or makefile." >&2
+if ! cmp -s GNUmakefile <(printf '%s\n' 'include Makefile' 'GNUmakefile: ;'); then
+  echo "GNUmakefile must contain exactly the reviewed include and empty remake rule." >&2
+  exit 1
+fi
+
+if [[ -e makefile || -L makefile ]]; then
+  echo "Remove lowercase makefile beside GNUmakefile." >&2
   exit 1
 fi
 
@@ -32,6 +37,7 @@ awk '
 
 # Flox activation also reads the manifest embedded in its JSON lock.
 if ! node - .flox/env/manifest.lock <<'NODE'
+const { createHash } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const lock = JSON.parse(readFileSync(process.argv[2], 'utf8'))
@@ -39,11 +45,22 @@ const manifest = lock?.manifest
 if (!isObject(manifest)) process.exit(1)
 if (Object.hasOwn(manifest, 'vars')) {
   const { vars } = manifest
-  if (!isObject(vars) || Object.hasOwn(vars, 'MAKEFLAGS') || Object.hasOwn(vars, 'MAKEFILES')) process.exit(1)
+  if (!isObject(vars) || Object.hasOwn(vars, 'MAKEFLAGS') || Object.hasOwn(vars, 'MAKEFILES') || Object.hasOwn(vars, 'GNUMAKEFLAGS')) process.exit(1)
+}
+if (Object.hasOwn(manifest, 'hook')) {
+  if (!isObject(manifest.hook)) process.exit(1)
+  for (const [name, script] of Object.entries(manifest.hook)) {
+    if (typeof script !== 'string') process.exit(1)
+    if (!/^[ \t]*export\b/m.test(script)) continue
+    // Preserve the existing reviewed activation hook byte for byte.
+    if (name === 'on-activate' &&
+        createHash('sha256').update(script).digest('hex') === '1a01122bec68d240f1ea50b18c82f05afc5cedb580cfd5be344158944c48bc31') continue
+    process.exit(1)
+  }
 }
 NODE
 then
-  echo ".flox/env/manifest.lock: Flox must not set MAKEFLAGS or MAKEFILES, and the lock must contain a valid manifest." >&2
+  echo ".flox/env/manifest.lock: Flox must not set MAKEFLAGS or MAKEFILES or GNUMAKEFLAGS, or introduce hook exports. The lock must contain a valid manifest." >&2
   exit 1
 fi
 
@@ -382,6 +399,8 @@ for slice in validate-checks test-storybook test-browser test-performance; do
   pins+=$'\n'"$(pin_record "$package_dir/package.json ($slice scripts)" <<<"$scripts")"
 done
 
+pins+=$'\n'"$(byte_pin_record "GNUmakefile (bytes)" GNUmakefile)"
+pins+=$'\n'"$(byte_pin_record ".flox/env.json (bytes)" .flox/env.json)"
 pins+=$'\n'"$(byte_pin_record ".flox/env/manifest.toml (bytes)" .flox/env/manifest.toml)"
 pins+=$'\n'"$(byte_pin_record "Makefile (bytes)" Makefile)"
 
