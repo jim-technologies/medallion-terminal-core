@@ -6,6 +6,8 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 ### Changed
 
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
+
 - The gate starts with `scripts/check-dep-tools`, the fleet's dependency-tool
   check: pnpm is the only JavaScript package manager, no tracked file runs
   npx, pnpx, bunx, yarn or a switch that relaxes pnpm, installs keep the
@@ -45,6 +47,8 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 ## [0.8.2] — 2026-11-14
 
 ### Changed
+
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
 
 - Separate the browser checks for grid key isolation and unkeyed refresh.
   Both retain their assertions and deadlines; the unkeyed case also checks
@@ -87,6 +91,8 @@ Notable changes to medallion-terminal-core. Versions follow semver.
   from `medallion-terminal-core/proto`. No UI components.
 
 ### Changed
+
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
 
 - Refresh dependency and Flox toolchain pins, including pnpm 12, Vitest 5,
   Storybook 10.6.3 and the current Vite, React and renderer patches. Keep
@@ -168,6 +174,8 @@ A minor release: it adds public API (`ScrollRestorationProvider`,
 
 ### Changed
 
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
+
 - The focused cell's value tip shows the cell's text and wraps within the
   window instead of running past its edge.
 - Byte and explicit-zone date formatting reuse up to 64 native formatters
@@ -186,6 +194,8 @@ A minor release: it adds public API (`ScrollRestorationProvider`,
 ## [0.7.9] — 2026-10-14
 
 ### Changed
+
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
 
 - Terser copy where the title already says it: "No response. Try again.",
   "Request rejected.", "Not refreshed recently.", "Download to open.",
@@ -232,6 +242,8 @@ A minor release: it adds public API (`ScrollRestorationProvider`,
   height (0 without one).
 
 ### Changed
+
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
 
 - A product without sign-in shows no identity chrome: the account slot
   renders only for a signed-in person with something to show (a menu when
@@ -307,6 +319,8 @@ A minor release: it adds public API (`ScrollRestorationProvider`,
 
 ### Changed
 
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
+
 - Dashboard chrome (`WidgetShell`, `Placeholder` and shared loading/empty
   states) now lives in `core/`. Concrete widgets depend on core; the registry
   loads them lazily. Public exports, templates and rendering are unchanged.
@@ -333,6 +347,8 @@ A minor release: it adds public API (`ScrollRestorationProvider`,
   repositories do.
 
 ### Changed
+
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
 
 - **The reference documents live under `docs/`.** `DESIGN.md`, `TOOLKIT.md`,
   `PLATFORM.md` and `RECORDS.md` moved to `docs/`; the root keeps `README.md`,
@@ -615,6 +631,8 @@ from toolkit exports are the reference for product pages.
   both of its editor layouts, CodeView highlighting and `useResource`.
 
 ### Changed
+
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
 
 - `PropertyList` renders values through `PropertyValue`: numbers are
   grouped, booleans read Yes/No with an icon, lists are chips and nested
@@ -956,6 +974,8 @@ with `Intl` formatters, and a JSON payload case. The ontology components
 
 ### Changed
 
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
+
 - **Toolkit and stylesheet budgets grow** to 20 KiB static gzip (was 16)
   and 19 KiB (was 18): the typed failures, access and session states, and
   the two-language catalog add about 4.7 KiB to the toolkit; tokens v2 and
@@ -1129,6 +1149,8 @@ with `Intl` formatters, and a JSON payload case. The ontology components
 
 ### Changed
 
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
+
 - **Dependency currency, round 3.** React 19.3 (and its typings), MapLibre
   GL JS 6.11.2, Vite 8.3.1, Storybook 10.6.0 (`storybook`, `@storybook/react`,
   `@storybook/react-vite`, `addon-a11y`, `addon-vitest`), protobuf-es 2.15
@@ -1174,6 +1196,8 @@ with `Intl` formatters, and a JSON payload case. The ontology components
 
 ### Changed
 
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
+
 - **The public-surface guard is the shared fleet implementation.**
   `scripts/public-surface-check` replaces the repository-local
   `scripts/public-surface-check.mjs` and is byte-identical in every public
@@ -1214,6 +1238,8 @@ with `Intl` formatters, and a JSON payload case. The ontology components
 ## [0.5.0] — 2026-08-18
 
 ### Changed
+
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
 
 - **The jim-technologies open-source Makefile contract is installed**
   (`MAKEFILE-CONTRACT.md`). The gate verb `check` is renamed to `validate`
@@ -1558,6 +1584,8 @@ doing that — the widget no longer reads them.
 
 ### Changed
 
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
+
 - **FileBrowser idiom polish.** Drop three dead `PreviewOverlay` props (`mediaTemplate`, `namespace`, `backendUrl`) — vestigial from a pre-`onSelect` design where the overlay rebuilt next-track URLs itself. Tighter prop surface, no behavior change.
 - **TypeScript type guards.** Replace `(err as Error).message` catches with a shared `errorMessage(err)` helper that handles non-Error throws (`unknown` is the actual catch type). Replace `as Record<string, unknown>` casts in `extractPagination` / `normalizeEntries` with a local `isMetaRow` type guard. Replace `res.body!.getReader()` non-null assertion in `parseConnectStream` with an explicit guard.
 
@@ -1575,6 +1603,8 @@ doing that — the widget no longer reads them.
 - **Helpers.** `navigableQueue(entries)` companion to `playableQueue` — returns the broader set used by arrow keys + toolbar prev/next, while `playableQueue` stays scoped to auto-advance (no images, no PDFs).
 
 ### Changed
+
+- Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
 
 - **FileBrowser preview overlay** now takes separate `autoAdvanceQueue` (audio/video for `onEnded`) and `navigableQueue` (broader set for arrows + toolbar) props. The single `queue` prop is gone — callers must pass both. Migration: `queue={playableQueue(sorted)}` → `autoAdvanceQueue={playableQueue(sorted)} navigableQueue={navigableQueue(sorted)}`.
 - **`normalizeEntries`** now filters out the `__meta__: true` pagination sentinel so consumers see only real entries.

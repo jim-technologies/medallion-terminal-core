@@ -8,7 +8,7 @@ help: ## One-screen help (make help-all for every target)
 	@echo "Daily:"
 	@echo "  make fmt        rewrite formatting in place"
 	@echo "  make test       full test suite (unit + storybook + browser)"
-	@echo "  make validate   the gate — what CI runs, plus WebKit"
+	@echo "  make validate   the everyday Chromium gate"
 	@echo "  make generate   regenerate proto-derived types"
 	@echo ""
 	@echo "Everything else: make help-all; the Vite dev server is pnpm dev."
@@ -41,11 +41,31 @@ test-performance: ## Run the unsharded, single-worker browser performance phase 
 	pnpm exec playwright install chromium firefox webkit
 	pnpm test:performance
 
-validate: ## The gate — what CI runs, plus WebKit: dependency-tool policy, deps, surface guard, version parity, lint, tests, builds, artifact checks.
+.PHONY: validate-everyday validate-full
+validate: ## Run the everyday gate.
+	@scripts/check-everyday-gate "$(MAKE_COMMAND)" chromium . validate
+	$(MAKE) validate-everyday
+
+validate-everyday:
+	scripts/check-dep-tools
+	pnpm install --frozen-lockfile
+	pnpm exec playwright install chromium
+	PLAYWRIGHT_PROJECTS=chromium pnpm validate
+
+# Hosted CI runs the full gate in slices with its existing project selection.
+ifdef VALIDATE_FULL_SLICE
+FULL_SLICE_TARGETS := validate-checks test-storybook test-browser test-performance
+ifeq ($(filter $(VALIDATE_FULL_SLICE),$(FULL_SLICE_TARGETS)),)
+$(error Unknown VALIDATE_FULL_SLICE: $(VALIDATE_FULL_SLICE))
+endif
+validate-full: $(VALIDATE_FULL_SLICE)
+else
+validate-full: ## Run the gate on all three engines.
 	scripts/check-dep-tools
 	pnpm install --frozen-lockfile
 	pnpm exec playwright install chromium firefox webkit
-	pnpm validate
+	PLAYWRIGHT_PROJECTS=all pnpm validate
+endif
 
 validate-checks: ## Run the gate's guards, unit tests, builds and artifact checks without browsers.
 	scripts/check-dep-tools
@@ -70,4 +90,5 @@ generate: ## Regenerate proto-derived types (validate fails if committed output 
 	pnpm gen:proto
 
 release: ## Tag and push vVERSION from a clean tree whose HEAD is on origin/main (Git-only distribution; no registry publish).
+	$(MAKE) validate-full VALIDATE_FULL_SLICE=
 	node scripts/release.mjs

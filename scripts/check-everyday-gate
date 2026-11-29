@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Expand only the everyday target and its prerequisites, never the full gate.
+plan="$("$1" --no-print-directory -n validate-everyday)"
+projects=$2
+# Follow package-script calls reached by the everyday browser gate.
+scripts="$(node - "$3" "$4" <<'NODE'
+const { scripts } = require(require('node:path').resolve(process.argv[2], 'package.json'))
+const visited = new Set()
+function printScript(name) {
+  if (visited.has(name)) return
+  visited.add(name)
+  const command = scripts[name]
+  if (!command) throw new Error(`Unknown package script: ${name}`)
+  console.log(command)
+  for (const [, child] of command.matchAll(/\bpnpm (?:run )?([\w:-]+)/g)) {
+    if (Object.hasOwn(scripts, child)) printScript(child)
+  }
+}
+printScript(process.argv[3])
+NODE
+)"
+if [[ "$plan" != *"PLAYWRIGHT_PROJECTS=$projects "* ]]; then
+  echo "The everyday gate must explicitly select $projects." >&2
+  exit 1
+fi
+plan+=$'\n'"$scripts"
+
+if printf '%s\n' "$plan" | grep -Ein -- '(^|[[:space:]])-count([=[:space:]]+)1([^[:digit:]]|$)|(^|[^[:alnum:]_])(firefox|webkit)([^[:alnum:]_]|$)|PLAYWRIGHT_PROJECTS=.?all([^[:alnum:]_]|$)'; then
+  echo "The everyday gate must use cached Go tests and Chromium." >&2
+  exit 1
+fi

@@ -990,22 +990,23 @@ For wiring this into a real product, in order:
 
 ## Production verification
 
-Run all of CI's checks, and WebKit's, locally with one gate. It installs
-dependencies with a frozen lockfile and Playwright's pinned Chromium, Firefox
-and WebKit (a no-op after the first run):
+Both gates install dependencies with a frozen lockfile and use Playwright's
+pinned browser builds. Releases require the full gate.
 
 ```bash
-make validate
+make validate        # everyday checks with Chromium
+make validate-full   # the same checks with Chromium, Firefox and WebKit
 ```
 
 CI schedules the same gate across independent checks, Storybook, eight behavior
 shards, and performance jobs. Each job uses the standard Linux runner, keeps the
 30-minute limit, and owns its dependency installation through one make verb.
 `make validate-checks`, `make test-storybook`, `make test-browser`, and
-`make test-performance` are those slices; `make validate` runs their union.
+`make test-performance` are those slices. `make validate-full` runs their union
+with WebKit locally.
 
 Public CI runs the Chromium and Firefox projects; WebKit runs only in the local
-`make validate`. That is a recorded coverage gap of the hosted runner, not a
+`make validate-full`. That is a recorded coverage gap of the hosted runner, not a
 pass. Playwright's WebKit build needs Ubuntu libraries that GitHub's
 ubuntu-24.04 image does not ship (libevent, the GStreamer plugin sets, WOFF2,
 AVIF, Manette, Hyphen and more), which only apt could add, and the gate needs no
@@ -1037,8 +1038,8 @@ Set `PLAYWRIGHT_SHARD=current/total` for a focused behavior shard; invalid or
 out-of-range values fail before running tests. Unset means all cases.
 `PLAYWRIGHT_PROJECTS` names the browser projects to run, such as
 `chromium,firefox`; unset or `all` means every project, and an unknown or
-repeated name fails before running tests. The full `make validate` and
-`make test` explicitly run all shards and projects, and performance is always
+repeated name fails before running tests. Both validation gates run all shards. `make validate-full` and
+`make test` explicitly run all projects, and performance is always
 unsharded. CI saves the complete pnpm store from the checks job and all
 three browsers from behavior shard 1, including after test failures. Exact-key
 cache hits skip saves. Flox activation has its own visible step; its metadata
@@ -1063,9 +1064,8 @@ unchanged, without a host-network retry. Test selection, workers, deadlines,
 retry policy and assertions are unchanged; the launcher affects only where
 the browser phase runs.
 
-`make validate` is the single gate verb (see
-[`MAKEFILE-CONTRACT.md`](MAKEFILE-CONTRACT.md)); CI runs its checks across the
-parallel jobs above, all but WebKit's.
+CI runs the full gate across the parallel jobs above, with Chromium and
+Firefox on the hosted runner.
 It gates the public surface — no private hostnames, repository references,
 registries, credentials, or internal codenames, checked in tracked content,
 in tracked paths, and in the commit messages a push would publish, with every

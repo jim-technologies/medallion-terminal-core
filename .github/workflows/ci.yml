@@ -33,7 +33,7 @@ jobs:
         env:
           FLOX_DISABLE_METRICS: "true"
           pnpm_config_store_dir: ${{ runner.temp }}/pnpm-store
-        run: flox activate -- make validate-checks
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=validate-checks
       # A failed check must not force every later run to download dependencies.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && steps.pnpm-cache.outputs.cache-hit != 'true'
@@ -70,7 +70,7 @@ jobs:
         env:
           FLOX_DISABLE_METRICS: "true"
           pnpm_config_store_dir: ${{ runner.temp }}/pnpm-store
-        run: flox activate -- make test-storybook
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-storybook
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -80,7 +80,7 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       PLAYWRIGHT_SHARD: ${{ matrix.shard }}/8
-      # WebKit runs in `make validate` only. Playwright's WebKit build needs
+      # WebKit runs in local `make validate-full` only. Playwright's WebKit build needs
       # Ubuntu libraries this runner image lacks (libevent, GStreamer and
       # more) that only apt could add, and nixpkgs' build of it fails the
       # media checks. README "Production verification" records the gap.
@@ -112,7 +112,7 @@ jobs:
         env:
           FLOX_DISABLE_METRICS: "true"
           pnpm_config_store_dir: ${{ runner.temp }}/pnpm-store
-        run: flox activate -- make test-browser
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && matrix.shard == 1 && steps.browser-cache.outputs.cache-hit != 'true'
         with:
@@ -151,4 +151,4 @@ jobs:
         env:
           FLOX_DISABLE_METRICS: "true"
           pnpm_config_store_dir: ${{ runner.temp }}/pnpm-store
-        run: flox activate -- make test-performance
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-performance

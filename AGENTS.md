@@ -347,12 +347,14 @@ Use in templates: `"component": "my_widget"`. The template validator accepts cus
 The `make` verbs are the grammar (`MAKEFILE-CONTRACT.md`); `make help-all`
 lists every target.
 
-- `make validate` — the single gate verb: the dependency-tool check
+- `make validate` — the everyday gate: the dependency-tool check
   (`scripts/check-dep-tools`, exceptions in `scripts/dep-tools-allow.tsv`) +
   frozen-lockfile install + pinned
-  Chromium, Firefox and WebKit + public-surface guard (`scripts/public-surface-check`, exceptions
+  Chromium + public-surface guard (`scripts/public-surface-check`, exceptions
   in `.public-surface-allow`) + `VERSION` parity + lint + all test suites +
-  builds + artifact checks; CI schedules these checks across parallel checks,
+  builds + artifact checks
+- `make validate-full` — the same gate with Firefox and WebKit, required for releases.
+  CI schedules the full gate across parallel checks,
   Storybook, behavior-shard and performance jobs, one browser worker each, all
   but WebKit's (the hosted runner lacks its libraries; README "Production
   verification" records the gap). On Linux x86-64, Firefox, its PulseAudio
@@ -365,8 +367,8 @@ lists every target.
 - `make validate-checks` — the guards, unit tests, builds and artifact checks;
   `make test-browser` accepts `PLAYWRIGHT_SHARD=current/total` for behavior only,
   and it and `make test-performance` accept `PLAYWRIGHT_PROJECTS=chromium,firefox`
-  (any of chromium, firefox and webkit; CI leaves WebKit out). The full
-  `make validate` and `make test` remain unsharded and run every project
+  (any of chromium, firefox and webkit; CI leaves WebKit out).
+  Both local validation gates are unsharded. `make test` runs every project
 - `make fmt` — `buf format --write` (TypeScript is gated by `tsc`, not a
   rewriter)
 - `make build` — standalone app + library bundle (`pnpm build`,
