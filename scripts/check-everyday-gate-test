@@ -106,4 +106,43 @@ mutate fail 'release honors a narrowed caller slice' Makefile \
   '$(MAKE) validate-full VALIDATE_FULL_SLICE=' \
   '$(MAKE) validate-full' "$@"
 
+# shellcheck disable=SC2016 # Match literal Makefile or workflow syntax.
+mutate fail 'release publishes before full validation' Makefile \
+  '	$(MAKE) validate-full VALIDATE_FULL_SLICE=
+	node scripts/release.mjs' \
+  '	node scripts/release.mjs
+	$(MAKE) validate-full VALIDATE_FULL_SLICE=' "$@"
+mutate fail 'full recipe skips browser tests' Makefile \
+  'PLAYWRIGHT_PROJECTS=all pnpm validate' \
+  'PLAYWRIGHT_PROJECTS=all pnpm validate:checks' "$@"
+mutate fail 'package script skips browser tests' package.json \
+  ' && PLAYWRIGHT_SHARD=1/1 pnpm test:browser && pnpm test:performance' \
+  '' "$@"
+mutate fail 'CI adds an everyday gate step' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser
+      - run: flox activate -- make validate-everyday' "$@"
+mutate fail 'CI ignores failed validation' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        continue-on-error: true
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' "$@"
+mutate fail 'CI skips validation conditionally' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser
+        if: false' "$@"
+mutate fail 'CI shrinks the browser shard matrix' .github/workflows/ci.yml \
+  'shard: [1, 2, 3, 4, 5, 6, 7, 8]' \
+  'shard: [1]' "$@"
+mutate fail 'CI slice pins Chromium in the recipe' Makefile \
+  '	pnpm test:browser' \
+  '	PLAYWRIGHT_PROJECTS=chromium pnpm test:browser' "$@"
+mutate pass 'CI adds WebKit to the browser shards' .github/workflows/ci.yml \
+  'PLAYWRIGHT_PROJECTS: chromium,firefox' \
+  'PLAYWRIGHT_PROJECTS: chromium,firefox,webkit' "$@"
+mutate pass 'CI adds WebKit to performance' .github/workflows/ci.yml \
+  '# The same project selection as the behavior shards, for the same reason.
+      PLAYWRIGHT_PROJECTS: chromium,firefox' \
+  '# The same project selection as the behavior shards, for the same reason.
+      PLAYWRIGHT_PROJECTS: chromium,firefox,webkit' "$@"
+
 ((failures == 0))

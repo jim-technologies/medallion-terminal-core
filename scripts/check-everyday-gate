@@ -6,40 +6,70 @@ make_plan() {
   "$1" --no-print-directory -n "${@:2}"
 }
 
-plan="$(make_plan "$1" validate)"
-projects=$2
-# Follow package-script calls reached by the everyday browser gate.
-scripts="$(
-  node - "$3" "$4" <<'NODE'
-const { scripts } = require(require('node:path').resolve(process.argv[2], 'package.json'))
+# Require every full-gate recipe line before the first publishing command.
+check_release_order() {
+  local full=$1 release=$2 publisher=$3
+  if ! awk -v publisher="$publisher" '
+    NR == FNR { checks[++count] = $0; next }
+    $0 ~ publisher {
+      published = 1
+      exit
+    }
+    $0 == checks[done + 1] { done++ }
+    END { exit (!published || !count || done != count) }
+  ' <(printf '%s\n' "$full") <(printf '%s\n' "$release"); then
+    echo "Release must complete full validation before publishing." >&2
+    return 1
+  fi
+}
+
+# Follow package scripts from the browser-selected command in this recipe.
+browser_scripts() {
+  node - "$package_dir" "$1" "$2" <<'NODE'
+const { resolve } = require('node:path')
+const [directory, projects, plan] = process.argv.slice(2)
+const { scripts } = require(resolve(directory, 'package.json'))
+const packageCall = /(?:^|[;&]\s*|browser-phase\s+)(?:\w+=\S+\s+)*pnpm\s+(?:--dir\s+ui\s+)?(?:run\s+)?([\w:-]+)/g
 const visited = new Set()
 function printScript(name) {
   if (visited.has(name)) return
   visited.add(name)
   const command = scripts[name]
-  if (!command) throw new Error(`Unknown package script: ${name}`)
+  if (!command) return
   console.log(command)
-  for (const [, child] of command.matchAll(/\bpnpm (?:run )?([\w:-]+)/g)) {
-    if (Object.hasOwn(scripts, child)) printScript(child)
-  }
+  for (const [, child] of command.matchAll(packageCall)) printScript(child)
 }
-printScript(process.argv[3])
+for (const line of plan.split('\n')) {
+  if (projects && !line.startsWith(`PLAYWRIGHT_PROJECTS=${projects} `)) continue
+  console.log(line)
+  for (const [, name] of line.matchAll(packageCall)) printScript(name)
+}
 NODE
-)"
+}
+
+plan="$(make_plan "$1" validate)"
+projects=$2
+package_dir=$3
+scripts="$(browser_scripts "$projects" "$plan")"
 if [[ "$plan" != *"PLAYWRIGHT_PROJECTS=$projects "* ]]; then
   echo "The everyday gate must explicitly select $projects." >&2
   exit 1
 fi
 plan+=$'\n'"$scripts"
 
-if printf '%s\n' "$plan" | grep -Ein -- '(^|[=[:space:]])-count([=[:space:]]+)1([^[:digit:]]|$)|(^|[^[:alnum:]_])(firefox|webkit)([^[:alnum:]_]|$)|PLAYWRIGHT_PROJECTS=.?all([^[:alnum:]_]|$)'; then
+if printf '%s\n' "$plan" | grep -Ein -- "(^|[=\"'[:space:]])-count[=[:space:]]+0*[1-9][[:digit:]]*([^[:alnum:]_]|$)|(^|[^[:alnum:]_])(firefox|webkit)([^[:alnum:]_]|$)|PLAYWRIGHT_PROJECTS=.?all([^[:alnum:]_]|$)"; then
   echo "The everyday gate must use cached Go tests and Chromium." >&2
   exit 1
 fi
 
 check_full() {
-  local target=$1 plan
-  plan="$(make_plan "$2" "$target" "$3")"
+  local plan=$1 target=$2 scripts
+  scripts="$(browser_scripts all "$plan")"
+  # Match the Playwright command itself, including the existing browser wrappers.
+  if ! grep -Eq "(^|[;&][[:space:]]*)([[:alnum:]_]+=[^[:space:]]+[[:space:]]+)*((([.]/)?scripts/browser-phase (sh -c ')?|pnpm exec )?playwright test)([[:space:]]|$)" <<<"$scripts"; then
+    echo "$target must reach Playwright tests with all projects selected." >&2
+    return 1
+  fi
   if ! grep -Eq '(^|[[:space:]])playwright install chromium firefox webkit[[:space:]]*$' <<<"$plan" ||
     ! grep -Eq '(^|[[:space:]])PLAYWRIGHT_PROJECTS=all([[:space:]]|$)' <<<"$plan" ||
     ! awk '
@@ -54,29 +84,96 @@ check_full() {
   fi
 }
 
-check_full validate-full "$1" VALIDATE_FULL_SLICE=
-# Even a caller requesting a CI slice must get the full release gate.
-check_full release "$1" VALIDATE_FULL_SLICE=test-browser
+full_plan="$(make_plan "$1" validate-full VALIDATE_FULL_SLICE=)"
+release_plan="$(make_plan "$1" release VALIDATE_FULL_SLICE=test-browser)"
+check_full "$full_plan" validate-full
+check_full "$release_plan" release
+check_release_order "$full_plan" "$release_plan" '(^|[[:space:];&])node[[:space:]]+scripts/release[.]mjs([[:space:];&]|$)'
 
-workflow=.github/workflows/ci.yml
-for slice in validate-checks test-storybook test-browser test-performance; do
-  if ! grep -Eq "^[[:space:]]*run: flox activate -- make validate-full VALIDATE_FULL_SLICE=${slice}[[:space:]]*$" "$workflow"; then
-    echo "CI must run make validate-full for $slice." >&2
+# Pin the gate commands to their jobs and reject steps that can skip or mask them.
+if ! awk '
+  function finish_step() {
+    if (required_step && weakened) bad = 1
+    required_step = weakened = 0
+  }
+  BEGIN {
+    command = "flox activate -- make validate-full"
+    expected["checks"] = command " VALIDATE_FULL_SLICE=validate-checks"
+    expected["storybook"] = command " VALIDATE_FULL_SLICE=test-storybook"
+    expected["browser"] = command " VALIDATE_FULL_SLICE=test-browser"
+    expected["performance"] = command " VALIDATE_FULL_SLICE=test-performance"
+  }
+  /^jobs:[[:space:]]*$/ { jobs = 1; next }
+  /^[^ #]/ { jobs = 0 }
+  jobs && /^  [a-z-]+:[[:space:]]*$/ {
+    finish_step()
+    job = $1
+    sub(/:$/, "", job)
+    steps = 0
+  }
+  jobs && /^    steps:[[:space:]]*$/ { steps = 1 }
+  function weak_option(line) {
+    return line ~ /if:/ || line !~ /continue-on-error:[[:space:]]*false[[:space:]]*$/
+  }
+  jobs && /^    (continue-on-error|if):/ && job in expected && weak_option($0) { bad = 1 }
+  jobs && steps && /^      - / { finish_step() }
+  jobs && steps && /^      (  |- )run:/ {
+    run = $0
+    sub(/^[[:space:]]*(-[[:space:]]+)?run:[[:space:]]*/, "", run)
+    sub(/[[:space:]]+$/, "", run)
+    if (job in expected && run == expected[job]) {
+      found[job]++
+      required_step = 1
+    }
+  }
+  jobs && steps && /^      (  |- )(continue-on-error|if):/ && weak_option($0) { weakened = 1 }
+  /^[[:space:]]*#/ { next }
+  /(^|[[:space:]])make[[:space:]]+validate(-everyday)?([^[:alnum:]_-]|$)/ { bad = 1 }
+  jobs && (job == "browser" || job == "performance") && /PLAYWRIGHT_PROJECTS:/ {
+    if ($0 !~ /^      PLAYWRIGHT_PROJECTS:/) bad = 1
+    projects[job]++
+    delete engine
+    count = split($2, names, ",")
+    for (i = 1; i <= count; i++) engine[names[i]] = 1
+    if (!engine["chromium"] || !engine["firefox"]) bad = 1
+  }
+  jobs && job == "browser" && /^        shard:/ {
+    matrix++
+    line = $0
+    gsub(/[[:space:]]/, "", line)
+    if (line !~ /^shard:\[[1-9][0-9]*(,[1-9][0-9]*)*\]$/) bad = 1
+    sub(/^shard:\[/, "", line)
+    sub(/\]$/, "", line)
+    shard_count = split(line, shards, ",")
+    for (i = 1; i <= shard_count; i++) indices[shards[i]] = 1
+  }
+  jobs && job == "browser" && /PLAYWRIGHT_SHARD:/ {
+    shard++
+    if ($0 !~ /^      PLAYWRIGHT_SHARD: \$\{\{ matrix[.]shard \}\}\/[1-9][0-9]*[[:space:]]*$/) bad = 1
+    denominator = $0
+    sub(/^.*\//, "", denominator)
+  }
+  END {
+    finish_step()
+    for (job in expected) if (found[job] != 1) bad = 1
+    if (matrix != 1 || shard != 1 || projects["browser"] != 1 || projects["performance"] != 1) bad = 1
+    if (shard_count < 8 || denominator + 0 != shard_count) bad = 1
+    for (i = 1; i <= shard_count; i++) if (!(i in indices)) bad = 1
+    exit bad
+  }
+' .github/workflows/ci.yml; then
+  echo "CI must run the required full validation steps without skips or masked failures." >&2
+  exit 1
+fi
+
+# Verify that the sliced recipes reach Playwright and honor CI's browser selection.
+for slice in test-browser test-performance; do
+  plan="$(make_plan "$1" validate-full "VALIDATE_FULL_SLICE=$slice")"
+  scripts="$(browser_scripts '' "$plan")"
+  if ! grep -Eq 'browser-phase playwright test([[:space:]]|$)' <<<"$scripts" ||
+    grep -Eq '(^|[[:space:]])PLAYWRIGHT_PROJECTS=|playwright test .*--project(=|[[:space:]]|$)' <<<"$scripts" ||
+    { [[ "$slice" == test-browser ]] && grep -Eq '(^|[[:space:]])PLAYWRIGHT_SHARD=' <<<"$scripts"; }; then
+    echo "CI slice $slice must run Playwright with the workflow browser selection." >&2
     exit 1
   fi
 done
-if grep -Eq '^[[:space:]]*run:.*[[:space:]]make[[:space:]]+validate(-everyday)?([[:space:]]|$)' "$workflow"; then
-  echo "CI must use make validate-full." >&2
-  exit 1
-fi
-if ! awk '
-  /^  [a-z-]+:$/ { job = $1 }
-  /^[[:space:]]+PLAYWRIGHT_PROJECTS:/ {
-    if ($2 == "chromium,firefox") covered[job]++
-    else if (job == "browser:" || job == "performance:") bad = 1
-  }
-  END { exit (bad || covered["browser:"] != 1 || covered["performance:"] != 1) }
-' "$workflow"; then
-  echo "CI browser shards and performance checks must select Chromium and Firefox." >&2
-  exit 1
-fi
