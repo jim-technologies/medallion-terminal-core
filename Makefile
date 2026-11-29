@@ -2,6 +2,10 @@
 # (pnpm) or guard; logic lives in scripts/.
 .DEFAULT_GOAL := help
 
+# Prevent implicit remakes before validation can run.
+.SUFFIXES:
+Makefile: ;
+
 .PHONY: help help-all fmt test test-unit test-storybook test-browser test-performance validate validate-checks audit public-surface build build-storybook generate release
 
 help: ## One-screen help (make help-all for every target)
