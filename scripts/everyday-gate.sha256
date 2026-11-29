@@ -1,5 +1,13 @@
+58f2d755021d178387fd3180a963f19f248bd3f80b23bfb1245d80dc63c378fd  Makefile (validate-full)
+8149b3320b9cc3d495f4b861961f6814f497c69d53339e956e23e8ceb4068ea9  Makefile (release)
 b4a3ae77738ced8e190e7058bc17dd510a1ee2d4dc36525c2b9e8ceb39871b6a  .github/workflows/ci.yml
+532f77746c5d2b96613e452936a530afbfba18223438e476e2b7fbce9fc017b2  ./package.json (validate-full scripts)
+9ea6b7364c7f57fdf3c4b5e44207b3d8defeb1cc2f524d1c596f5b6d2ebc0fbb  ./playwright.config.ts
 33e16a8808760660377fb44bdcac31b9c6aae6cae0f320f2dc244d2364f64d9e  Makefile (validate-full VALIDATE_FULL_SLICE=validate-checks)
+98c34efa204f4538791bf7c2e1b6b11814d461f820b08ee72fa0626655651a5f  ./package.json (validate-checks scripts)
 0894211865a98f69b02ca6c6ed54e7727b6b329fea5e663d4bbd5a420f1af71c  Makefile (validate-full VALIDATE_FULL_SLICE=test-storybook)
+8643c335232cf70185964c9f1d6d93a5298d254bce096b535e148829312c2d11  ./package.json (test-storybook scripts)
 67b1d66155ddb799757d12f83be4d16b5c3e386bb78729308856a4a5b9c8dff6  Makefile (validate-full VALIDATE_FULL_SLICE=test-browser)
+76b4e25b73c0054a490196c10bbc449d4d230488b37f7f0f4c6b571cb0a201f0  ./package.json (test-browser scripts)
 bdf2528f5aaa9810ad66ed570429091a568330bacadbb2a613ed7eba5c4206d8  Makefile (validate-full VALIDATE_FULL_SLICE=test-performance)
+e2afe13b4da3cc7298781bdbddca41f8af8b82e7ccc10844e1fe87be318444ff  ./package.json (test-performance scripts)

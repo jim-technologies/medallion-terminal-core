@@ -9,6 +9,7 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 - Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
   Check both gate modes with mutation-tested release and CI plan guards.
   Check full Playwright reachability and release order, and pin CI and its slice plans.
+  Pin the full validation and release plans and reject unsafe dry-run recipes and early publisher calls.
 
 - The gate starts with `scripts/check-dep-tools`, the fleet's dependency-tool
   check: pnpm is the only JavaScript package manager, no tracked file runs

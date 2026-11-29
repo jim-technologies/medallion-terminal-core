@@ -11,8 +11,9 @@ preflight() {
       bad = 1
     }
     function recipe(command) {
-      sub(/^[[:space:]]*@?[[:space:]]*/, "", command)
-      if (command ~ /^[@+-]*[+-]/) reject("error-ignoring or forced recipe prefix")
+      match(command, /^[[:space:]@+-]*/)
+      if (substr(command, 1, RLENGTH) ~ /[+-]/) reject("error-ignoring or forced recipe prefix")
+      command = substr(command, RLENGTH + 1)
       if (command ~ /[$][(]MAKE[)]|[$][{]MAKE[}]/) {
         if (command !~ /^[$]([(]MAKE[)]|[{]MAKE[}])[[:space:]]+(-k[[:space:]]+)?(check-everyday-gate|validate-everyday|validate-full|release-check)([[:space:]]+VALIDATE_FULL_SLICE=)?[[:space:]]*$/)
           reject("recursive Make must be a standalone gate command")
@@ -35,18 +36,18 @@ preflight() {
       }
     }
     line ~ /^[ ]*#/ { next }
-    line ~ /(^|[^[:alnum:]_])(MAKEFLAGS|GNUMAKEFLAGS|MAKEFILES)([^[:alnum:]_]|$)|^[[:space:]]*[.](IGNORE|ONESHELL|RECIPEPREFIX)([[:space:]:+?=]|$)/ {
-      reject("unsafe Make directive or MAKEFLAGS")
+    line ~ /(^|[^[:alnum:]_])(MAKEFLAGS|GNUMAKEFLAGS|MAKEFILES|MFLAGS|MAKELEVEL|MAKECMDGOALS|MAKE_RESTARTS|MAKE_TERMOUT|MAKE_TERMERR)([^[:alnum:]_]|$)|^[[:space:]]*[.](IGNORE|ONESHELL|RECIPEPREFIX)([[:space:]:+?=]|$)/ {
+      reject("unsafe Make directive or special Make variable")
     }
     line ~ /(^|[^$])[$][({](shell|eval|file)[[:space:]]/ {
       reject("Make must not execute functions with side effects during planning")
     }
     line ~ /^\t/ { recipe(line); next }
-    line ~ /(^|[[:space:]])(SHELL|[.]SHELLFLAGS)[[:space:]]*[:+?]?=/ &&
+    line ~ /(^|[[:space:]])(SHELL|[.]SHELLFLAGS)[[:space:]]*(:{1,3}|[+?!])?=/ &&
       line !~ /^(SHELL := bash|[.]SHELLFLAGS := -euo pipefail -c)$/ {
       reject("unexpected Make shell override")
     }
-    line ~ /(^|[[:space:]])MAKE[[:space:]]*[:+?]?=/ ||
+    line ~ /(^|[[:space:]])MAKE[[:space:]]*(:{1,3}|[+?!])?=/ ||
       line ~ /^[[:space:]]*[^#=]+!=/ {
       reject("unsafe Make assignment")
     }
@@ -56,8 +57,9 @@ preflight() {
     { sub(/#.*/, "", line) }
     line ~ /^[[:space:]]*$/ { next }
     {
-      release = line ~ /^release[[:space:]]*:([^=]|$)/
+      release = line ~ /^[[:space:]]*release[[:space:]]*:([^=]|$)/
       if (release && line ~ /;/) reject("release requires separate recipe lines")
+      if (line ~ /^[[:space:]]*(release|release-check)[[:space:]]*:/ && line ~ /[$]/) reject("release prerequisites must be literal")
       if (line ~ /^[^=:#]+:[^=]*;/) {
         sub(/^[^;]*;/, "", line)
         recipe(line)
@@ -96,7 +98,8 @@ check_release_plan() {
       exit (published != 1)
     }
   ' <(printf '%s\n' "$1") <(printf '%s\n' "$2") ||
-    grep -Eq '(^|[;&|[:space:]])((git[[:space:]]+(push|tag))|(gh[[:space:]]+release)|((docker|oras)[[:space:]]+push)|(wrangler[[:space:]]+deploy))([[:space:]]|$)' <<<"$2"; then
+    grep -Eq '(^|[;&|[:space:]])((git[[:space:]]+(push|tag))|(gh[[:space:]]+release)|((docker|oras)[[:space:]]+push)|(wrangler[[:space:]]+deploy))([[:space:]]|$)' <<<"$2" ||
+    grep -Fxv -- "$3" <<<"$2" | grep -E -- "(^|[^[:alnum:]_.-])([.]/)?${4}([^[:alnum:]_.-]|\$)" >/dev/null; then
     echo "Release must complete full validation before its one publisher." >&2
     return 1
   fi
@@ -144,21 +147,43 @@ check_browser_options() {
   fi
 }
 
-preflight 'node scripts/release.mjs' validate-full ' VALIDATE_FULL_SLICE=' Makefile
+check_ci_floor() {
+  local workflow=$1
+  shift
+  if grep -En '^[[:space:]]*(-[[:space:]]+)?continue-on-error[[:space:]]*:' "$workflow" >&2; then
+    echo "CI must propagate validation failures." >&2
+    return 1
+  fi
+  local slice suffix
+  for slice in "$@"; do
+    suffix=${slice:+[[:space:]]+VALIDATE_FULL_SLICE=$slice}
+    if ! grep -Eq "^[[:space:]]*(-[[:space:]]+)?run:[[:space:]]+(flox[[:space:]]+activate[[:space:]]+--[[:space:]]+)?make[[:space:]]+validate-full${suffix}[[:space:]]*$" "$workflow"; then
+      echo "CI must run make validate-full${slice:+ VALIDATE_FULL_SLICE=$slice}." >&2
+      return 1
+    fi
+  done
+}
 
-workflow=.github/workflows/ci.yml
-pins=$(pin_record "$workflow" "$workflow")
-for slice in validate-checks test-storybook test-browser test-performance; do
-  plan=$(make_plan "$1" validate-full "VALIDATE_FULL_SLICE=$slice" MAKE_COMMAND=make)
-  pins+=$'\n'"$(pin_record "Makefile (validate-full VALIDATE_FULL_SLICE=$slice)" <<<"$plan")"
-done
-if [[ "$pin_mode" == write ]]; then
-  printf '%s\n' "$pins" >scripts/everyday-gate.sha256
-  exit 0
-fi
-while IFS= read -r record; do
-  check_pin "$record"
-done <<<"$pins"
+check_ci_shards() {
+  if ! awk '
+    /^[[:space:]]+shard:[[:space:]]*\[/ {
+      sub(/^[^[]*\[/, "")
+      sub(/\][[:space:]]*$/, "")
+      count = split($0, shards, /[[:space:]]*,[[:space:]]*/)
+      for (i = 1; i <= count; i++) if (shards[i] !~ /^[[:space:]]*[1-9][0-9]*[[:space:]]*$/ || shards[i] + 0 != i) exit 1
+      complete = (count >= 8)
+    }
+    /^[[:space:]]+PLAYWRIGHT_SHARD:/ {
+      if (match($0, /\/[0-9]+[[:space:]]*$/)) total = substr($0, RSTART + 1) + 0
+    }
+    END { if (!complete || total != count) exit 1 }
+  ' "$1"; then
+    echo "CI must keep a complete browser shard matrix of at least eight shards." >&2
+    return 1
+  fi
+}
+
+preflight 'node scripts/release.mjs' validate-full ' VALIDATE_FULL_SLICE=' Makefile
 
 # Follow package scripts from the browser-selected command in this recipe.
 browser_scripts() {
@@ -166,7 +191,7 @@ browser_scripts() {
 const { resolve } = require('node:path')
 const [directory, projects, plan] = process.argv.slice(2)
 const { scripts } = require(resolve(directory, 'package.json'))
-const packageCall = /(?:^|[;&]\s*|browser-phase\s+)(?:\w+=\S+\s+)*pnpm\s+(?:--dir\s+ui\s+)?(?:run\s+)?([\w:-]+)/g
+const packageCall = /(?:^|[;&|]\s*|browser-phase\s+)(?:\w+=\S+\s+)*pnpm\s+(?:--dir\s+ui\s+)?(?:run\s+)?([\w:-]+)/g
 const visited = new Set()
 function printScript(name) {
   if (visited.has(name)) return
@@ -184,20 +209,8 @@ for (const line of plan.split('\n')) {
 NODE
 }
 
-plan="$(make_plan "$1" validate)"
 projects=$2
 package_dir=$3
-scripts="$(browser_scripts "$projects" "$plan")"
-if [[ "$plan" != *"PLAYWRIGHT_PROJECTS=$projects "* ]]; then
-  echo "The everyday gate must explicitly select $projects." >&2
-  exit 1
-fi
-plan+=$'\n'"$scripts"
-
-if printf '%s\n' "$plan" | grep -Ein -- "(^|[=\"'[:space:]])-count[=[:space:]]+0*[1-9][[:digit:]]*([^[:alnum:]_]|$)|(^|[^[:alnum:]_])(firefox|webkit)([^[:alnum:]_]|$)|PLAYWRIGHT_PROJECTS=.?all([^[:alnum:]_]|$)"; then
-  echo "The everyday gate must use cached Go tests and Chromium." >&2
-  exit 1
-fi
 
 check_full() {
   local plan=$1 target=$2 scripts
@@ -222,25 +235,63 @@ check_full() {
   fi
 }
 
-full_plan="$(make_plan "$1" validate-full VALIDATE_FULL_SLICE=)"
-if ! grep -Eq '^scripts/check-everyday-gate[[:space:]]' <<<"$full_plan"; then
-  echo "Full validation must run check-everyday-gate." >&2
-  exit 1
-fi
-release_plan="$(make_plan "$1" release VALIDATE_FULL_SLICE=test-browser)"
-check_full "$full_plan" validate-full
-check_full "$release_plan" release
-check_release_plan "$full_plan" "$release_plan" 'node scripts/release.mjs'
+full_plan="$(make_plan "$1" validate-full VALIDATE_FULL_SLICE= MAKE_COMMAND=make)"
+release_plan="$(make_plan "$1" release VALIDATE_FULL_SLICE=test-browser MAKE_COMMAND=make)"
+workflow=.github/workflows/ci.yml
 
-# Verify that the sliced recipes reach Playwright and honor CI's browser selection.
-for slice in test-browser test-performance; do
-  plan="$(make_plan "$1" validate-full "VALIDATE_FULL_SLICE=$slice")"
-  scripts="$(browser_scripts '' "$plan")"
-  check_browser_options "$scripts"
-  if ! grep -Eq 'browser-phase playwright test([[:space:]]|$)' <<<"$scripts" ||
-    grep -Eq '(^|[[:space:]])PLAYWRIGHT_PROJECTS=|playwright test .*--project(=|[[:space:]]|$)' <<<"$scripts" ||
-    { [[ "$slice" == test-browser ]] && grep -Eq '(^|[[:space:]])PLAYWRIGHT_SHARD=' <<<"$scripts"; }; then
-    echo "CI slice $slice must run Playwright with the workflow browser selection." >&2
+if [[ "$pin_mode" == check ]]; then
+  plan="$(make_plan "$1" validate)"
+  scripts="$(browser_scripts "$projects" "$plan")"
+  if [[ "$plan" != *"PLAYWRIGHT_PROJECTS=$projects "* ]]; then
+    echo "The everyday gate must explicitly select $projects." >&2
     exit 1
   fi
+  plan+=$'\n'"$scripts"
+
+  if printf '%s\n' "$plan" | grep -Ein -- "(^|[=\"'[:space:]])-count[=[:space:]]+0*[1-9][[:digit:]]*([^[:alnum:]_]|$)|(^|[^[:alnum:]_])(firefox|webkit)([^[:alnum:]_]|$)|PLAYWRIGHT_PROJECTS=.?all([^[:alnum:]_]|$)"; then
+    echo "The everyday gate must use cached Go tests and Chromium." >&2
+    exit 1
+  fi
+
+  if ! grep -Eq '^scripts/check-everyday-gate[[:space:]]' <<<"$full_plan"; then
+    echo "Full validation must run check-everyday-gate." >&2
+    exit 1
+  fi
+  check_full "$full_plan" validate-full
+  check_full "$release_plan" release
+  check_release_plan "$full_plan" "$release_plan" 'node scripts/release.mjs' 'scripts/release[.]mjs'
+
+  check_ci_floor "$workflow" validate-checks test-storybook test-browser test-performance
+  check_ci_shards "$workflow"
+fi
+
+pins=$(pin_record "Makefile (validate-full)" <<<"$full_plan")
+pins+=$'\n'"$(pin_record "Makefile (release)" <<<"$release_plan")"
+pins+=$'\n'"$(pin_record "$workflow" "$workflow")"
+full_scripts=$(browser_scripts '' "$full_plan")
+pins+=$'\n'"$(pin_record "$package_dir/package.json (validate-full scripts)" <<<"$full_scripts")"
+pins+=$'\n'"$(pin_record "$package_dir/playwright.config.ts" "$package_dir/playwright.config.ts")"
+for slice in validate-checks test-storybook test-browser test-performance; do
+  plan=$(make_plan "$1" validate-full "VALIDATE_FULL_SLICE=$slice" MAKE_COMMAND=make)
+  scripts=$(browser_scripts '' "$plan")
+  # Browser slices must honor the projects and shard provided by CI.
+  if [[ "$pin_mode" == check && ("$slice" == test-browser || "$slice" == test-performance) ]]; then
+    check_browser_options "$scripts"
+    if ! grep -Eq 'browser-phase playwright test([[:space:]]|$)' <<<"$scripts" ||
+      grep -Eq '(^|[[:space:]])PLAYWRIGHT_PROJECTS=|playwright test .*--project(=|[[:space:]]|$)' <<<"$scripts" ||
+      { [[ "$slice" == test-browser ]] && grep -Eq '(^|[[:space:]])PLAYWRIGHT_SHARD=' <<<"$scripts"; }; then
+      echo "CI slice $slice must run Playwright with the workflow browser selection." >&2
+      exit 1
+    fi
+  fi
+  pins+=$'\n'"$(pin_record "Makefile (validate-full VALIDATE_FULL_SLICE=$slice)" <<<"$plan")"
+  pins+=$'\n'"$(pin_record "$package_dir/package.json ($slice scripts)" <<<"$scripts")"
 done
+
+if [[ "$pin_mode" == write ]]; then
+  printf '%s\n' "$pins" >scripts/everyday-gate.sha256
+else
+  while IFS= read -r record; do
+    check_pin "$record"
+  done <<<"$pins"
+fi

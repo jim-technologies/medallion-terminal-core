@@ -11,14 +11,22 @@ done
 cd "$fixture"
 
 cat >scripts/release.mjs <<'STUB'
+#!/usr/bin/env node
 import { writeFileSync } from 'node:fs'
 writeFileSync('publisher-ran', '')
 process.exit(1)
 STUB
+chmod +x scripts/release.mjs
 
 failures=0
 check() {
   local expected=$1 label=$2 output status=0 actual=pass
+  local diagnostic=${expected#*:}
+  if [[ "$diagnostic" != "$expected" ]]; then
+    expected=${expected%%:*}
+  else
+    diagnostic=''
+  fi
   shift 2
   output=$(scripts/check-everyday-gate "$@" 2>&1) || status=$?
   if [[ -e publisher-ran ]]; then
@@ -33,6 +41,9 @@ check() {
   esac
   if [[ "$actual" != "$expected" ]]; then
     printf 'FAIL %s: expected %s, got %s\n%s\n' "$label" "$expected" "$actual" "$output" >&2
+    failures=$((failures + 1))
+  elif [[ -n "$diagnostic" && "$output" != *"$diagnostic"* ]]; then
+    printf 'FAIL %s: expected diagnostic %s\n%s\n' "$label" "$diagnostic" "$output" >&2
     failures=$((failures + 1))
   else
     printf 'PASS %s (%s)\n' "$label" "$actual"
@@ -53,7 +64,14 @@ mutate() {
   fi
   changed=${original/"$before"/"$after"}
   printf '%s' "${changed%.}" >"$file"
-  if [[ "$expected" == pass && "$file" == .github/workflows/ci.yml && -f scripts/everyday-gate.sha256 ]]; then
+  local repin=0
+  if [[ "$expected" == repin-* ]]; then
+    repin=1
+    expected=${expected#repin-}
+  elif [[ "$expected" == pass && -f scripts/everyday-gate.sha256 ]]; then
+    repin=1
+  fi
+  if ((repin)); then
     cp scripts/everyday-gate.sha256 saved-pins
     "$1" --no-print-directory pin-everyday-gate
     check "$expected" "$label" "$@"
@@ -197,7 +215,7 @@ mutate fail 'Make cannot combine recipes in one shell' Makefile \
   '.DEFAULT_GOAL := help' \
   '.ONESHELL:
 .DEFAULT_GOAL := help' "$@"
-mutate fail 'full gate requires the guard' Makefile \
+mutate 'fail:Full validation must run check-everyday-gate.' 'full gate requires the guard' Makefile \
   'validate-full: check-everyday-gate' \
   'validate-full:' "$@"
 mutate fail 'CI custom shell requires a visible pin change' .github/workflows/ci.yml \
@@ -219,5 +237,197 @@ mutate fail 'local full validation cannot select one shard' package.json \
 mutate fail 'CI checks slice plan must stay pinned' Makefile \
   '	pnpm validate:checks' \
   '	pnpm lint' "$@"
+
+mutate 'fail:error-ignoring or forced recipe prefix' 'X1 full line failure ignored with a spaced prefix (@ @ -)' Makefile \
+  '	PLAYWRIGHT_PROJECTS=all pnpm validate' \
+  '	@ @ -PLAYWRIGHT_PROJECTS=all pnpm validate' "$@"
+mutate 'fail:error-ignoring or forced recipe prefix' 'X2 release prerequisite forces the publisher under -n (@ @ +pub)' Makefile \
+  '
+release:' \
+  '
+prepub:
+	@ @ +node scripts/release.mjs
+release: prepub' "$@"
+mutate 'fail:Makefile (validate-full) changed.' 'X3 full line masked with || echo flaky' Makefile \
+  '	PLAYWRIGHT_PROJECTS=all pnpm validate' \
+  '	PLAYWRIGHT_PROJECTS=all pnpm validate || echo flaky' "$@"
+mutate 'fail:Release must complete full validation before its one publisher.' 'X5 release prerequisite runs the publisher through bash before validation' Makefile \
+  '
+release:' \
+  '
+prepub:
+	bash scripts/release.mjs --early
+release: prepub' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:recursive Make must be a standalone gate command' 'L1 unrelated target uses $(MAKE) build' Makefile \
+  '.DEFAULT_GOAL := help' \
+  '.DEFAULT_GOAL := help
+
+scratch-docs:
+	$(MAKE) build
+' "$@"
+mutate 'fail:error-ignoring or forced recipe prefix' 'L2 unrelated clean target uses -rm -f' Makefile \
+  '.DEFAULT_GOAL := help' \
+  '.DEFAULT_GOAL := help
+
+scratch-clean:
+	-rm -f scratch.tmp
+' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:Make must not execute functions with side effects during planning' 'L3 a variable uses $(shell git rev-parse)' Makefile \
+  '.DEFAULT_GOAL := help' \
+  '.DEFAULT_GOAL := help
+
+SCRATCH_REV := $(shell git rev-parse --short HEAD)
+' "$@"
+mutate 'fail' 'X4 validate:checks script reduced to lint (package.json)' package.json \
+  '"validate:checks": "pnpm check:surface && pnpm check:version && pnpm check:selection && pnpm lint && ' \
+  '"validate:checks": "pnpm lint && true || ' "$@"
+mutate 'fail' 'X4b validate:checks drops unit tests (package.json)' package.json \
+  'pnpm check:conformance && pnpm test && pnpm build' \
+  'pnpm check:conformance && pnpm build' "$@"
+mutate 'fail:./package.json (validate-full scripts) changed.' 'X4c test:storybook script becomes a no-op echo' package.json \
+  '"test:storybook": "STORYBOOK_PERFORMANCE_PHASE=0 scripts/browser-phase vitest run --project=storybook"' \
+  '"test:storybook": "echo skipped"' "$@"
+mutate 'repin-fail:CI must propagate validation failures.' 'X9 CI browser step gains continue-on-error, then re-pinned' .github/workflows/ci.yml \
+  '        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  '        continue-on-error: true
+        run: flox activate -- make validate-full VALIDATE_FULL_SLICE=test-browser' "$@"
+mutate 'repin-fail:CI must keep a complete browser shard matrix' 'X9 CI matrix reduced to one shard of eight, then re-pinned' .github/workflows/ci.yml \
+  '        shard: [1, 2, 3, 4, 5, 6, 7, 8]' \
+  '        shard: [1]' "$@"
+mutate 'repin-pass' 'L4 slice recipe gains a step, then re-pinned' Makefile \
+  '	pnpm validate:checks' \
+  '	pnpm validate:checks
+	pnpm check:surface' "$@"
+mutate 'fail' 'X8 behavior suite narrowed by -g @smoke' package.json \
+  'scripts/browser-phase playwright test --grep-invert @performance' \
+  'scripts/browser-phase playwright test -g @smoke --grep-invert @performance' "$@"
+mutate 'fail' 'X8 behavior suite narrowed to one file (positional)' package.json \
+  'scripts/browser-phase playwright test --grep-invert @performance' \
+  'scripts/browser-phase playwright test smoke.spec.ts --grep-invert @performance' "$@"
+mutate 'fail' 'X8 behavior suite uses another config (-c)' package.json \
+  'scripts/browser-phase playwright test --grep-invert @performance' \
+  'scripts/browser-phase playwright test -c smoke.config.ts --grep-invert @performance' "$@"
+mutate 'fail' 'X8 playwright config adds a global testIgnore' playwright.config.ts \
+  '  forbidOnly: !!process.env.CI,' \
+  '  forbidOnly: !!process.env.CI,
+  testIgnore: /.*/,' "$@"
+mutate 'fail:error-ignoring or forced recipe prefix' 'S5 plain error-ignoring prefix on full validation' Makefile \
+  '	PLAYWRIGHT_PROJECTS=all pnpm validate' \
+  '	-PLAYWRIGHT_PROJECTS=all pnpm validate' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:recursive Make must be a standalone gate command' 'S5 chained recursive Make in a release prerequisite' Makefile \
+  '
+release:' \
+  '
+prepub:
+	$(MAKE) validate-full && node scripts/release.mjs
+release: prepub' "$@"
+mutate 'fail:Validation must propagate failures.' 'S5 masking on full validation' Makefile \
+  '	PLAYWRIGHT_PROJECTS=all pnpm validate' \
+  '	PLAYWRIGHT_PROJECTS=all pnpm validate || true' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:release prerequisites must be literal' 'S2 release prerequisites cannot use a Make expansion' Makefile \
+  'release: ##' \
+  'LITERAL_PREREQ :=
+release: $(LITERAL_PREREQ) ##' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:unsafe Make directive or special Make variable' 'S2 refuses MFLAGS references outside release' Makefile \
+  '.DEFAULT_GOAL := help' \
+  'PLAN_STATE := $(MFLAGS)
+.DEFAULT_GOAL := help' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:unsafe Make directive or special Make variable' 'S2 refuses MAKELEVEL references outside release' Makefile \
+  '.DEFAULT_GOAL := help' \
+  'PLAN_STATE := $(MAKELEVEL)
+.DEFAULT_GOAL := help' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:unsafe Make directive or special Make variable' 'S2 refuses MAKECMDGOALS references outside release' Makefile \
+  '.DEFAULT_GOAL := help' \
+  'PLAN_STATE := $(MAKECMDGOALS)
+.DEFAULT_GOAL := help' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:unsafe Make directive or special Make variable' 'S2 refuses MAKE_RESTARTS references outside release' Makefile \
+  '.DEFAULT_GOAL := help' \
+  'PLAN_STATE := $(MAKE_RESTARTS)
+.DEFAULT_GOAL := help' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:unsafe Make directive or special Make variable' 'S2 refuses MAKE_TERMOUT references outside release' Makefile \
+  '.DEFAULT_GOAL := help' \
+  'PLAN_STATE := $(MAKE_TERMOUT)
+.DEFAULT_GOAL := help' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:unsafe Make directive or special Make variable' 'S2 refuses MAKE_TERMERR references outside release' Makefile \
+  '.DEFAULT_GOAL := help' \
+  'PLAN_STATE := $(MAKE_TERMERR)
+.DEFAULT_GOAL := help' "$@"
+mutate 'fail:unexpected Make shell override' 'S3 refuses immediate SHELL assignment' Makefile \
+  '.DEFAULT_GOAL := help' \
+  '.DEFAULT_GOAL := help
+SHELL ::= bash' "$@"
+mutate 'fail:unsafe Make assignment' 'S3 refuses immediate MAKE assignment' Makefile \
+  '.DEFAULT_GOAL := help' \
+  '.DEFAULT_GOAL := help
+MAKE ::= make' "$@"
+mutate 'fail:Release must complete full validation before its one publisher.' 'R4-B2 publisher alias ./scripts/release.mjs' Makefile \
+  '
+release:' \
+  '
+prepub:
+	./scripts/release.mjs
+release: prepub' "$@"
+# shellcheck disable=SC2016 # Match literal Make, shell or workflow syntax.
+mutate 'fail:Release must complete full validation before its one publisher.' 'R4-B2 publisher alias node "$(CURDIR)/scripts/release.mjs"' Makefile \
+  '
+release:' \
+  '
+prepub:
+	node "$(CURDIR)/scripts/release.mjs"
+release: prepub' "$@"
+mutate 'fail:Makefile (release) changed.' 'S1 release-only plan changes require a re-pin' Makefile \
+  '
+release:' \
+  '
+prepub:
+	: release precondition
+release: prepub' "$@"
+mutate 'repin-fail:CI must run make validate-full VALIDATE_FULL_SLICE=test-browser' 'S4 browser slice must invoke full validation after re-pin' .github/workflows/ci.yml \
+  'make validate-full VALIDATE_FULL_SLICE=test-browser' \
+  'make help' "$@"
+
+# A script reached only by a CI slice must have its own pin.
+cp Makefile saved-makefile
+cp package.json saved-package
+cp scripts/everyday-gate.sha256 saved-pins
+printf '\nvalidate-checks: slice-probe\nslice-probe:\n\tpnpm slice:probe\n' >>Makefile
+sed -i '/"scripts": {/a\    "slice:probe": "echo approved",' package.json
+"$1" --no-print-directory pin-everyday-gate
+# Scope the extra script to CI so the full-plan records cannot catch its change.
+mutate 'fail:./package.json (validate-checks scripts) changed.' 'S1 changes to slice-only package scripts require a re-pin' package.json \
+  '"slice:probe": "echo approved"' \
+  '"slice:probe": "echo changed"' "$@"
+mv saved-makefile Makefile
+mv saved-package package.json
+mv saved-pins scripts/everyday-gate.sha256
+
+# A transitive package call behind a shell fallback must still be pinned.
+cp package.json saved-package
+cp scripts/everyday-gate.sha256 saved-pins
+sed -i '/"scripts": {/a\    "fallback:probe": "echo approved",' package.json
+sed -Ei '/^    "validate": /s/"(,?)$/ || pnpm fallback:probe"\1/' package.json
+"$1" --no-print-directory pin-everyday-gate
+mutate 'fail:./package.json (validate-full scripts) changed.' 'S1 changes to a reached fallback script require a re-pin' package.json \
+  '"fallback:probe": "echo approved"' \
+  '"fallback:probe": "echo changed"' "$@"
+mv saved-package package.json
+mv saved-pins scripts/everyday-gate.sha256
+
+mutate 'repin-fail:CI must keep a complete browser shard matrix' 'S4 browser shard total must match the matrix' .github/workflows/ci.yml \
+  '/8' \
+  '/9' "$@"
+mutate 'repin-fail:CI must keep a complete browser shard matrix' 'S4 browser shard matrix must include each shard' .github/workflows/ci.yml \
+  'shard: [1, 2, 3, 4, 5, 6, 7, 8]' \
+  'shard: [1, 2, 3, 4, 5, 6, 6, 8]' "$@"
 
 ((failures == 0))
