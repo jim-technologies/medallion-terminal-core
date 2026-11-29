@@ -33,7 +33,7 @@ test-unit: ## Run the Node unit test project.
 test-storybook: ## Render every Storybook story in headless Chromium.
 	pnpm install --frozen-lockfile
 	pnpm exec playwright install chromium
-	pnpm test:storybook
+	scripts/check-everyday-gate-report vitest-storybook -- pnpm test:storybook --reporter=default --reporter=json --outputFile.json=@REPORT@
 
 test-browser: ## Run Playwright behavior checks (PLAYWRIGHT_SHARD=current/total and PLAYWRIGHT_PROJECTS=chromium,firefox select a CI slice).
 	pnpm install --frozen-lockfile

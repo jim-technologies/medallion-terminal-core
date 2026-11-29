@@ -325,7 +325,7 @@ browser_scripts() {
 const { resolve } = require('node:path')
 const [directory, projects, plan] = process.argv.slice(2)
 const { scripts } = require(resolve(directory, 'package.json'))
-const packageCall = /(?:^|[;&|]\s*|browser-phase\s+)(?:\w+=\S+\s+)*pnpm\s+(?:--dir\s+ui\s+)?(?:run\s+)?([\w:-]+)/g
+const packageCall = /(?:^|[;&|]\s*|browser-phase\s+)(?:\w+=\S+\s+)*(?:scripts\/check-everyday-gate-report\s+[\w-]+\s+--\s+)?pnpm\s+(?:--dir\s+ui\s+)?(?:run\s+)?([\w:-]+)/g
 const visited = new Set()
 function printScript(name) {
   if (visited.has(name)) return
@@ -435,6 +435,14 @@ while IFS= read -r config; do
   config=${config#./}
   pins+=$'\n'"$(byte_pin_record "$config (bytes)" "$config")"
 done <<<"$vitest_config_paths"
+
+for artifact in everyday-gate-floor.json scripts/check-everyday-gate-report; do
+  if [[ ! -f "$artifact" || -L "$artifact" ]]; then
+    printf 'Expected a regular file at %s.\n' "$artifact" >&2
+    exit 1
+  fi
+  pins+=$'\n'"$(byte_pin_record "$artifact (bytes)" "$artifact")"
+done
 
 if [[ "$pin_mode" == write ]]; then
   printf '%s\n' "$pins" >scripts/everyday-gate.sha256
