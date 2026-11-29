@@ -16,7 +16,12 @@ Notable changes to medallion-terminal-core. Versions follow semver.
   Pin GNU Make’s default entry point and Flox environment metadata, and reject new lock hook exports.
   Pin package-manager configuration and the browser wrapper, and refuse alternate project configuration.
   Pin Vitest configuration and disable pnpm pre and post scripts.
-  Check minimum test counts against the gate runners' reports. Keep floor reductions subject to root approval. Provide Python through Flox.
+  Check runner minimums against the floor on `refs/remotes/origin/main` and the branch floor.
+  Root can approve a reduction with a single local `everydayGate.rootFloor` JSON value
+  containing `tree` (from `git rev-parse 'HEAD^{tree}'`) and `floor` (the full proposed
+  `everyday-gate-floor.json` object). Root runs `git config --local --unset-all everydayGate.rootFloor`
+  after the gate, including after failure.
+  Provide Python through Flox.
   Keep plans stable and reject hidden Make prefixes, conditional releases, and YAML failure masking.
 
 - The gate starts with `scripts/check-dep-tools`, the fleet's dependency-tool

@@ -2,6 +2,7 @@
 """Check the test counts from a gate runner's completed report."""
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -48,7 +49,15 @@ RUNNERS = {
 
 def git(*args):
     return subprocess.run(
-        ["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=False
+        ["git", "-C", str(ROOT), *args],
+        env={
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("GIT_")
+        },
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
@@ -69,38 +78,56 @@ def read_floor(raw):
 
 
 def read_committed_floor(revision):
-    old = git("show", f"{revision}:{FLOOR}")
-    if old.returncode == 0:
-        return read_floor(old.stdout)
-    # Bootstrap only when the verified merge-base predates the floor.
+    result = git("show", f"{revision}:{FLOOR}")
+    if not result.returncode:
+        return read_floor(result.stdout)
     entry = git("ls-tree", revision, "--", FLOOR)
     if entry.returncode or entry.stdout:
-        raise ValueError("cannot read merge-base floor")
-
-    head = git("show", f"HEAD:{FLOOR}")
-    if head.returncode:
-        raise ValueError("cannot read HEAD floor")
-    return read_floor(head.stdout)
+        raise ValueError(f"cannot read committed floor {revision}:{FLOOR}")
+    return None
 
 
 def read_floors():
-    current = read_floor((ROOT / FLOOR).read_text())
     remote = git("show-ref", "--verify", "--hash", "refs/remotes/origin/main")
-    if remote.returncode:
+    if remote.returncode or git("merge-base", "HEAD", remote.stdout.strip()).returncode:
         raise ValueError("cannot resolve merge-base with refs/remotes/origin/main")
-    base = git("merge-base", "HEAD", remote.stdout.strip())
-    if base.returncode:
-        raise ValueError("cannot resolve merge-base with refs/remotes/origin/main")
-    # Read only operator-controlled local Git metadata, never tracked or injected config.
-    approval = git("config", "--local", "--no-includes", "--get-all", ROOT_FLOOR)
-    if approval.returncode == 1:
-        return current, read_committed_floor(base.stdout.strip())
-    if approval.returncode:
+    tree = git("rev-parse", "--verify", "HEAD^{tree}")
+    if tree.returncode:
+        raise ValueError("cannot resolve HEAD tree")
+    try:
+        current = read_floor((ROOT / FLOOR).read_text())
+    except FileNotFoundError:
+        current = None
+
+    approval = git(
+        "config", "--local", "--no-includes", "--null", "--get-all", ROOT_FLOOR
+    )
+    if approval.returncode == 0:
+        values = approval.stdout.split("\0")
+        if len(values) != 2 or values[-1]:
+            raise ValueError(f"expected a single root approval {ROOT_FLOOR}")
+        data = json.loads(values[0])
+        if (
+            data.keys() != {"tree", "floor"}
+            or current is None
+            or read_floor(json.dumps(data["floor"])) != current
+            or data["tree"] != tree.stdout.strip()
+            or read_committed_floor("HEAD") != current
+        ):
+            raise ValueError(
+                f"{ROOT_FLOOR} must match the HEAD tree and entire proposed {FLOOR}"
+            )
+        print(f"Using root-approved floor from {ROOT_FLOOR}")
+        return current, current
+    if approval.returncode != 1:
         raise ValueError(f"cannot read root approval {ROOT_FLOOR}")
-    if read_floor(approval.stdout) != current:
-        raise ValueError(f"{ROOT_FLOOR} must match the entire proposed {FLOOR}")
-    print(f"Using root-approved floor from {ROOT_FLOOR}")
-    return current, current
+
+    baseline = read_committed_floor(remote.stdout.strip())
+    if baseline is None:
+        baseline = read_committed_floor("HEAD")
+    if baseline is None:
+        raise ValueError("no committed gate floor")
+    return current if current is not None else baseline, baseline
 
 
 def check_report(runner, report, floors):
