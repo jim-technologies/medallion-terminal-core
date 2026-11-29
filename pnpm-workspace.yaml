@@ -14,3 +14,5 @@ minimumReleaseAgeStrict: true
 # transitive dependency names. pnpm checks both on frozen installs too.
 trustPolicy: no-downgrade
 blockExoticSubdeps: true
+
+enablePrePostScripts: false

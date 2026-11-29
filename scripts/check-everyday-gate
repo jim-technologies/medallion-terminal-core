@@ -12,7 +12,20 @@ if [[ -n "$config" ]]; then
   exit 1
 fi
 
-if ! cmp -s GNUmakefile <(printf '%s\n' 'include Makefile' 'GNUmakefile: ;'); then
+# Include fallback and workspace configs, including newly added paths.
+vitest_config_paths=$(find . \
+  \( -name .git -o -name node_modules -o -name .venv -o -name target \) -prune -o \
+  \( -name 'vitest.config.*' -o -name 'vite.config.*' -o \
+  -name 'vitest.workspace.*' -o -name 'vitest.projects.*' \) -print | LC_ALL=C sort)
+while IFS= read -r config; do
+  [[ -n "$config" ]] || continue
+  if [[ ! -f "$config" || -L "$config" ]]; then
+    printf 'Remove unsupported Vitest configuration %s.\n' "${config#./}" >&2
+    exit 1
+  fi
+done <<<"$vitest_config_paths"
+
+if [[ -L GNUmakefile ]] || ! cmp -s GNUmakefile <(printf '%s\n' 'include Makefile' 'GNUmakefile: ;'); then
   echo "GNUmakefile must contain exactly the reviewed include and empty remake rule." >&2
   exit 1
 fi
@@ -47,7 +60,7 @@ awk '
 ' .flox/env/manifest.toml
 
 # Flox activation also reads the manifest embedded in its JSON lock.
-if ! node - .flox/env/manifest.lock <<'NODE'
+if ! node - .flox/env/manifest.lock <<'NODE'; then
 const { createHash } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -70,7 +83,6 @@ if (Object.hasOwn(manifest, 'hook')) {
   }
 }
 NODE
-then
   echo ".flox/env/manifest.lock: Flox must not set MAKEFLAGS or MAKEFILES or GNUMAKEFLAGS, or introduce hook exports. The lock must contain a valid manifest." >&2
   exit 1
 fi
@@ -417,6 +429,12 @@ pins+=$'\n'"$(byte_pin_record "Makefile (bytes)" Makefile)"
 
 pins+=$'\n'"$(byte_pin_record "pnpm-workspace.yaml (bytes)" pnpm-workspace.yaml)"
 pins+=$'\n'"$(byte_pin_record "scripts/browser-phase (bytes)" scripts/browser-phase)"
+
+while IFS= read -r config; do
+  [[ -n "$config" ]] || continue
+  config=${config#./}
+  pins+=$'\n'"$(byte_pin_record "$config (bytes)" "$config")"
+done <<<"$vitest_config_paths"
 
 if [[ "$pin_mode" == write ]]; then
   printf '%s\n' "$pins" >scripts/everyday-gate.sha256

@@ -4,7 +4,7 @@ set -euo pipefail
 # Exercise the actual guard and dry-run Makefile in an isolated fixture.
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/check-everyday-gate.XXXXXX")
 trap 'rm -rf "$fixture"' EXIT
-for path in GNUmakefile Makefile .flox/env.json scripts/check-everyday-gate package.json scripts/everyday-gate.sha256 .github/workflows/ci.yml .flox/env/manifest.toml .flox/env/manifest.lock playwright.config.ts pnpm-workspace.yaml scripts/browser-phase; do
+for path in vitest.config.ts vite.config.ts vite.config.lib.ts GNUmakefile Makefile .flox/env.json scripts/check-everyday-gate package.json scripts/everyday-gate.sha256 .github/workflows/ci.yml .flox/env/manifest.toml .flox/env/manifest.lock playwright.config.ts pnpm-workspace.yaml scripts/browser-phase; do
   mkdir -p "$fixture/$(dirname "$path")"
   cp -R "$path" "$fixture/$path"
 done
@@ -84,6 +84,35 @@ mutate() {
 
 check pass 'baseline' "$@"
 
+mkdir -p pnpm-lifecycle-fixture
+cp pnpm-workspace.yaml pnpm-lifecycle-fixture/pnpm-workspace.yaml
+cat >pnpm-lifecycle-fixture/package.json <<'JSON'
+{"name":"gate-lifecycle-fixture","scripts":{"pretest":"touch pretest-ran","test":"touch test-ran","posttest":"touch posttest-ran"}}
+JSON
+if pnpm --dir pnpm-lifecycle-fixture run test >pnpm-lifecycle.log 2>&1 &&
+  [[ -f pnpm-lifecycle-fixture/test-ran && ! -e pnpm-lifecycle-fixture/pretest-ran &&
+    ! -e pnpm-lifecycle-fixture/posttest-ran ]]; then
+  printf '%s\n' 'PASS R12 disables pnpm pretest and posttest'
+else
+  cat pnpm-lifecycle.log >&2
+  printf '%s\n' 'FAIL R12 disables pnpm pretest and posttest' >&2
+  failures=$((failures + 1))
+fi
+rm -r pnpm-lifecycle-fixture
+rm pnpm-lifecycle.log
+
+cp vitest.config.ts saved-r12-config
+printf '\n// Vitest configuration canary\n' >>vitest.config.ts
+check 'fail:vitest.config.ts (bytes) changed.' 'R12 pins Vitest config bytes' "$@"
+mv saved-r12-config vitest.config.ts
+printf '[]\n' >vitest.workspace.json
+check 'fail:vitest.workspace.json (bytes) changed.' 'R12 detects new Vitest workspace' "$@"
+rm vitest.workspace.json
+
+printf 'export default {}\n' >vite.config.mts
+check 'fail:vite.config.mts (bytes) changed.' 'R12 detects additional Vite fallback config' "$@"
+rm vite.config.mts
+
 cp pnpm-workspace.yaml saved-gate-config
 printf '\n%s\n' 'scriptShell: /bin/true' >>pnpm-workspace.yaml
 check 'fail:pnpm-workspace.yaml (bytes) changed.' 'R11 pins pnpm-workspace.yaml byte for byte' "$@"
@@ -100,7 +129,7 @@ for config in {.npmrc,.yarnrc,.yarnrc.yml,.pnpmfile.cjs,.pnpmfile.mjs} \
   if [[ "$config" == *.npmrc ]]; then
     printf '%s\n' 'script-shell=/bin/true' >"$config"
   else
-    ln -s missing-config "$config"
+    ln -s "$(pwd)/GNUmakefile" "$config"
   fi
   check "fail:Remove unsupported gate configuration ${config#./}." "R11 refuses $config" "$@"
   rm "$config"
@@ -703,8 +732,8 @@ printf '%s\n' 'include Makefile' 'check-everyday-gate: SHELL := true' >GNUmakefi
 check 'fail:GNUmakefile must contain exactly' 'R10 refuses GNUmakefile shell override' "$@"
 rm GNUmakefile
 
-ln -s missing-makefile GNUmakefile
-check 'fail:GNUmakefile must contain exactly' 'R10 refuses dangling GNUmakefile' "$@"
+ln -s saved-gnu-makefile GNUmakefile
+check 'fail:GNUmakefile must contain exactly' 'R12 refuses a non-dangling GNUmakefile symlink' "$@"
 mv saved-gnu-makefile GNUmakefile
 
 cp .flox/env.json saved-env-json
