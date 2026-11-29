@@ -11,6 +11,7 @@ Notable changes to medallion-terminal-core. Versions follow semver.
   Check full Playwright reachability and release order, and pin CI and its slice plans.
   Pin the full validation and release plans and reject unsafe dry-run recipes and early publisher calls.
   Reject Make syntax that lets full validation depend on how Make was invoked.
+  Require a visible re-pin for Makefile and Flox manifest edits, and reject unsafe Make startup settings.
   Keep plans stable and reject hidden Make prefixes, conditional releases, and YAML failure masking.
 
 - The gate starts with `scripts/check-dep-tools`, the fleet's dependency-tool

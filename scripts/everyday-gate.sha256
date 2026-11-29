@@ -11,3 +11,5 @@ b4a3ae77738ced8e190e7058bc17dd510a1ee2d4dc36525c2b9e8ceb39871b6a  .github/workfl
 76b4e25b73c0054a490196c10bbc449d4d230488b37f7f0f4c6b571cb0a201f0  ./package.json (test-browser scripts)
 bdf2528f5aaa9810ad66ed570429091a568330bacadbb2a613ed7eba5c4206d8  Makefile (validate-full VALIDATE_FULL_SLICE=test-performance)
 e2afe13b4da3cc7298781bdbddca41f8af8b82e7ccc10844e1fe87be318444ff  ./package.json (test-performance scripts)
+63e407dcdc824807e34b205e4746fb84db15394aa1fa551406f8087d01c819c8  .flox/env/manifest.toml (bytes)
+5f25d8cc60dc2fe41c17a2a70655ff24377c12b5345e2a9f49fe0dc27fefb5bd  Makefile (bytes)
