@@ -7,6 +7,10 @@ schema-version = "1.12.0"
 ##  $ flox show gum     <- show all versions of a package
 ## -------------------------------------------------------------------
 [install]
+# The everyday-gate report checker and its self-test use Python's stdlib.
+python314.pkg-path = "python314"
+python314.version = "python3-3.14.10"
+python314.pkg-group = "python"
 # Node sits in its own package group so its pin resolves independently of
 # the fonts and linters below, which stay on whatever nixpkgs revision the
 # default group lands on. Parked, review-by: 2026-12-31: Node 24.22.3 (the

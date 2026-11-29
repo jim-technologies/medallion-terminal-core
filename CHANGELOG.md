@@ -16,7 +16,7 @@ Notable changes to medallion-terminal-core. Versions follow semver.
   Pin GNU Make’s default entry point and Flox environment metadata, and reject new lock hook exports.
   Pin package-manager configuration and the browser wrapper, and refuse alternate project configuration.
   Pin Vitest configuration and disable pnpm pre and post scripts.
-  Check minimum test counts against the gate runners' reports.
+  Check minimum test counts against the gate runners' reports. Keep floor reductions subject to root approval. Provide Python through Flox.
   Keep plans stable and reject hidden Make prefixes, conditional releases, and YAML failure masking.
 
 - The gate starts with `scripts/check-dep-tools`, the fleet's dependency-tool

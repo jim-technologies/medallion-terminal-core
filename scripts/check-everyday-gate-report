@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FLOOR = "everyday-gate-floor.json"
+ROOT_FLOOR = "everydayGate.rootFloor"
 
 
 def name(value):
@@ -54,7 +55,10 @@ def git(*args):
 def read_floor(raw):
     data = json.loads(raw)
     if data.keys() != RUNNERS.keys():
-        raise ValueError(f"expected floor entries for {', '.join(RUNNERS)}")
+        raise ValueError(
+            f"expected floor entries for {', '.join(RUNNERS)}. "
+            f"Root can approve runner changes with {ROOT_FLOOR}."
+        )
     for runner in RUNNERS:
         counts = data[runner]
         if counts.keys() != {"files"} or any(
@@ -64,21 +68,14 @@ def read_floor(raw):
     return data
 
 
-def read_committed_floor():
-    base = git("merge-base", "HEAD", "origin/main")
-    if base.returncode == 0:
-        old = git("show", f"{base.stdout.strip()}:{FLOOR}")
-        if old.returncode == 0:
-            return read_floor(old.stdout)
-        # Only fall back when the merge-base tree has no floor file.
-        entry = git("ls-tree", base.stdout.strip(), "--", FLOOR)
-        if entry.returncode or entry.stdout:
-            raise ValueError("cannot read merge-base floor")
-    elif (
-        git("show-ref", "--verify", "--quiet", "refs/remotes/origin/main").returncode
-        != 1
-    ):
-        raise ValueError("cannot resolve merge-base with origin/main")
+def read_committed_floor(revision):
+    old = git("show", f"{revision}:{FLOOR}")
+    if old.returncode == 0:
+        return read_floor(old.stdout)
+    # Bootstrap only when the verified merge-base predates the floor.
+    entry = git("ls-tree", revision, "--", FLOOR)
+    if entry.returncode or entry.stdout:
+        raise ValueError("cannot read merge-base floor")
 
     head = git("show", f"HEAD:{FLOOR}")
     if head.returncode:
@@ -86,9 +83,28 @@ def read_committed_floor():
     return read_floor(head.stdout)
 
 
-def check_report(runner, report):
+def read_floors():
     current = read_floor((ROOT / FLOOR).read_text())
-    baseline = read_committed_floor()
+    remote = git("show-ref", "--verify", "--hash", "refs/remotes/origin/main")
+    if remote.returncode:
+        raise ValueError("cannot resolve merge-base with refs/remotes/origin/main")
+    base = git("merge-base", "HEAD", remote.stdout.strip())
+    if base.returncode:
+        raise ValueError("cannot resolve merge-base with refs/remotes/origin/main")
+    # Read only operator-controlled local Git metadata, never tracked or injected config.
+    approval = git("config", "--local", "--no-includes", "--get-all", ROOT_FLOOR)
+    if approval.returncode == 1:
+        return current, read_committed_floor(base.stdout.strip())
+    if approval.returncode:
+        raise ValueError(f"cannot read root approval {ROOT_FLOOR}")
+    if read_floor(approval.stdout) != current:
+        raise ValueError(f"{ROOT_FLOOR} must match the entire proposed {FLOOR}")
+    print(f"Using root-approved floor from {ROOT_FLOOR}")
+    return current, current
+
+
+def check_report(runner, report, floors):
+    current, baseline = floors
     actual = RUNNERS[runner](report)
     errors = []
     for unit, measured in actual.items():
@@ -103,17 +119,20 @@ def check_report(runner, report):
         if measured < floor:
             errors.append(f"{runner} {unit} below floor")
     if errors:
-        raise ValueError(", ".join(errors))
+        raise ValueError(
+            ", ".join(errors) + f". Root can approve a floor change with {ROOT_FLOOR}."
+        )
 
 
 def run(runner, command):
+    floors = read_floors()
     with tempfile.TemporaryDirectory(prefix="everyday-gate-report-") as tmp:
         report = Path(tmp, "report")
         command = [arg.replace("@REPORT@", str(report)) for arg in command]
         status = subprocess.run(command, check=False).returncode
         if status:
             return status if status > 0 else 128 - status
-        check_report(runner, report)
+        check_report(runner, report, floors)
     return 0
 
 
@@ -122,7 +141,7 @@ def main():
     try:
         if len(args) == 3 and args[0] == "--check":
             _, runner, report = args
-            check_report(runner, Path(report))
+            check_report(runner, Path(report), read_floors())
             return 0
         if len(args) >= 3 and args[1] == "--":
             return run(args[0], args[2:])
