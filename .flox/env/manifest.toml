@@ -14,10 +14,10 @@ python314.pkg-group = "python"
 # Node sits in its own package group so its pin resolves independently of
 # the fonts and linters below, which stay on whatever nixpkgs revision the
 # default group lands on. Parked, review-by: 2026-12-31: Node 24.22.3 (the
-# catalog's newest nodejs_24 is 24.22.2) and the Node 26 line, which moves
+# reviewed catalog nodejs_24 is 24.22.3) and the Node 26 line, which moves
 # together with @types/node and engines.node.
 nodejs.pkg-path = "nodejs_24"
-nodejs.version = "24.22.2"
+nodejs.version = "24.22.3"
 nodejs.pkg-group = "node"
 # pnpm must equal package.json `packageManager` and its devEngines entry
 # (scripts/check-version.mjs asserts the first; pnpm itself refuses to run on

@@ -13,7 +13,7 @@ bdf2528f5aaa9810ad66ed570429091a568330bacadbb2a613ed7eba5c4206d8  Makefile (vali
 e2afe13b4da3cc7298781bdbddca41f8af8b82e7ccc10844e1fe87be318444ff  ./package.json (test-performance scripts)
 6e6404765b8db580419247dbb65c97a95460ff3a21e7f24c7ad75ce6de83a39b  GNUmakefile (bytes)
 0142adddf7379adf8e9a77cd195dcce8843b4da48b09ef691c5cfc7c7e01c14d  .flox/env.json (bytes)
-6576da8700fb147f97f0f197f2eac42b52e307432f55778ef9a45ec26b4e2781  .flox/env/manifest.toml (bytes)
+812abcb72a3af33ca89917475b72dfd4b53ea6f0725bbfdbc5da044682c4a070  .flox/env/manifest.toml (bytes)
 596145389cd23be7493e8da1974d6a53fdd55cfc891af240839b785b2ed449d3  Makefile (bytes)
 475c7124dce06cdd93bab6192760b34e676ad1256a1ae9cf40dbf6f8a8672976  pnpm-workspace.yaml (bytes)
 7694c44edaf1d573ff9efa27468acaa81b32bd6063d9177a2674b527dc1c900d  scripts/browser-phase (bytes)

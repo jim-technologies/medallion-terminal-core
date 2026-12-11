@@ -47,6 +47,8 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 - Update DOMPurify, ws, glob, and minimatch pins.
 
+- Pin Node 24.22.3 in the development and CI toolchain.
+
 ## [0.8.3] — 2026-11-17
 
 ### Fixed
