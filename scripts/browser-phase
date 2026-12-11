@@ -6,112 +6,54 @@ if [ "$#" -eq 0 ]; then
   exit 64
 fi
 
-case "${MEDALLION_TEST_BROWSER_NETNS:-auto}" in
-  off)
-    printf '%s\n' '[browser-phase] host network (forced off)' >&2
-    exec "$@"
-    ;;
-  auto) ;;
+mode=${MEDALLION_TEST_BROWSER_NETNS:-auto}
+case "$mode" in
+  auto | off) ;;
   *)
     printf '%s\n' 'MEDALLION_TEST_BROWSER_NETNS must be auto or off' >&2
     exit 64
     ;;
 esac
 
-uses_var_tmp() {
-  # Check both the path as written and the target of any symlinks.
-  # Leave /var/tmp visible if the path cannot be resolved.
-  for mode in -ms -m; do
-    resolved=$(realpath "$mode" -- "$1" 2>/dev/null) || return 0
-    case "$resolved" in
-      /var/tmp | /var/tmp/*) return 0 ;;
-    esac
-  done
-  return 1
-}
+platform=$(uname -s)
+scratch_parent=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+scratch=$(mktemp -d "$scratch_parent/browser-media.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-media_mount_conflict() {
-  if uses_var_tmp "${PWD:-.}" || uses_var_tmp .; then
-    printf '%s\n' 'working directory'
-    return
+export TMPDIR="$scratch" TMP="$scratch" TEMP="$scratch"
+if [ "$platform" = Linux ]; then
+  # Keep Playwright pointed at the browser installation selected before
+  # redirecting the XDG cache. Match its environment lookup order.
+  if [ -z "${PLAYWRIGHT_BROWSERS_PATH-${npm_config_playwright_browsers_path-${npm_package_config_playwright_browsers_path-}}}" ]; then
+    cache_home=${XDG_CACHE_HOME:-${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}/.cache}
+    export PLAYWRIGHT_BROWSERS_PATH="$cache_home/ms-playwright"
   fi
-  # The wrapper lives under scripts/ in the checkout.
-  if uses_var_tmp "$0"; then
-    printf '%s\n' 'repo root'
-    return
-  fi
-  path_entries=${PATH-}:
-  while [ -n "$path_entries" ]; do
-    entry=${path_entries%%:*}
-    path_entries=${path_entries#*:}
-    # Empty entries refer to the working directory, checked above.
-    if [ -n "$entry" ] && [ -d "$entry" ] && uses_var_tmp "$entry"; then
-      printf 'PATH entry %s\n' "$entry"
-      return
-    fi
-  done
-  return 1
-}
+  export XDG_CACHE_HOME="$scratch/cache" XDG_CONFIG_HOME="$scratch/config"
+  export XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state"
+  export XDG_RUNTIME_DIR="$scratch/run"
+  # Playwright's headless Linux WebKit uses WPE. Its GStreamer download
+  # buffer uses this override for the WebKit-Media-* spool files.
+  export WPE_SHELL_MEDIA_DISK_CACHE_PATH="$scratch/media"
+  mkdir -m 700 -- "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" \
+    "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$WPE_SHELL_MEDIA_DISK_CACHE_PATH"
+fi
 
-command_uses_var_tmp() {
-  case "$1" in
-    */*)
-      [ -f "$1" ] && [ -x "$1" ] && uses_var_tmp "$1"
-      return
-      ;;
-  esac
-
-  # exec searches for an external executable even for a shell builtin name.
-  path_entries=${PATH-}:
-  while [ -n "$path_entries" ]; do
-    entry=${path_entries%%:*}
-    path_entries=${path_entries#*:}
-    candidate=${entry:-.}/$1
-    if [ -f "$candidate" ] && [ -x "$candidate" ]; then
-      uses_var_tmp "$candidate"
-      return
-    fi
-  done
-  return 1
-}
-
-if [ "$(uname -s)" = Linux ] &&
+if [ "$mode" = off ]; then
+  printf '%s\n' '[browser-phase] host network (forced off)' >&2
+elif [ "$platform" = Linux ] &&
   command -v unshare >/dev/null 2>&1 &&
   command -v ip >/dev/null 2>&1 &&
   unshare -rn -- sh -ec 'ip link set lo up' >/dev/null 2>&1; then
-  # WebKitGTK uses /var/tmp for native media spooling, even with TMPDIR set.
-  # Give each phase a writable mount backed by the same scratch as the tests.
-  if conflict=$(media_mount_conflict); then
-    printf '[browser-phase] skipping private media scratch to preserve %s access through /var/tmp\n' "$conflict" >&2
-  else
-    media_tmp=$(mktemp -d "${TMPDIR:-/tmp}/browser-media.XXXXXX")
-    trap 'rm -rf -- "$media_tmp"' EXIT
-    if unshare -rm -- mount --bind "$media_tmp" /var/tmp >/dev/null 2>&1; then
-      if command_uses_var_tmp "$1"; then
-        printf '[browser-phase] refusing %s because private media scratch would hide its executable under /var/tmp\n' "$1" >&2
-        exit 126
-      fi
-      # The inner shell receives the scratch path and expands its own arguments.
-      # shellcheck disable=SC2016
-      unshare -rmn -- sh -ec '
-        media_tmp=$1
-        shift
-        mount --bind "$media_tmp" /var/tmp
-        ip link set lo up
-        printf "%s\n" "[browser-phase] loopback namespace and private media scratch" >&2
-        exec "$@"
-      ' browser-phase "$media_tmp" "$@"
-      exit
-    fi
-    rmdir "$media_tmp"
-    trap - EXIT
-  fi
-  exec unshare -rn -- sh -ec '
+  set -- unshare -rn -- sh -ec '
     ip link set lo up
     printf "%s\n" "[browser-phase] loopback namespace" >&2
     exec "$@"
   ' browser-phase "$@"
+else
+  printf '%s\n' '[browser-phase] host network (namespace unavailable)' >&2
 fi
 
-printf '%s\n' '[browser-phase] host network (namespace unavailable)' >&2
-exec "$@"
+(exec "$@")
