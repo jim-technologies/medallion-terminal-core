@@ -172,7 +172,7 @@ importers:
   .:
     dependencies:
       dompurify:
-        specifier: ^3.5.0
+        specifier: ^3.5.1
         version: 3.5.1
       hyparquet-writer:
         specifier: ^0.17.0
