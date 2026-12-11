@@ -134,6 +134,35 @@ function checkOwnerIdentity() {
   console.log('PASS sweep verifies the owner start time')
 }
 
+async function checkUnreapedOwner() {
+  // Leave the child in procfs until the sweep finishes.
+  const parent = spawn('python3', ['-c', `
+import os, sys
+pid = os.fork()
+if pid == 0:
+    os._exit(0)
+os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+print(pid, flush=True)
+sys.stdin.read()
+os.waitpid(pid, 0)
+`])
+  const closed = once(parent, 'close')
+  try {
+    const [output] = await within(once(parent.stdout, 'data'), 3000, 'zombie fixture did not start')
+    const pid = Number(output.toString().trim())
+    const [state, ...fields] = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ')
+    assert.equal(state, 'Z')
+    const path = join(fixture, `browser-media.${namespace.slice(5, -1)}.${pid}.${fields[18]}.zombie`)
+    mkdirSync(path, { mode: 0o700 })
+    execFileSync(launcher, ['true'], { env: { ...process.env, TMPDIR: fixture, MEDALLION_TEST_BROWSER_NETNS: 'off' } })
+    assert.ok(!existsSync(path), 'sweep kept scratch from an exited owner with an unreaped PID')
+    console.log('PASS sweep reclaims scratch from an unreaped owner')
+  } finally {
+    parent.stdin.end()
+    await within(closed, 3000, 'could not reap zombie fixture')
+  }
+}
+
 try {
   for (const mode of namespaceAvailable ? ['off', 'auto'] : ['off']) {
     await check(mode, 'SIGTERM')
@@ -145,6 +174,7 @@ try {
   await check('off', 'SIGTERM', { disk: true })
   if (namespaceAvailable) await check('auto', 'SIGTERM', { disk: true })
   await check('off', 'SIGKILL', { disk: true })
+  await checkUnreapedOwner()
   checkOwnerIdentity()
 } finally {
   rmSync(fixture, { recursive: true, force: true })

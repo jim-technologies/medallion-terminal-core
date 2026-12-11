@@ -19,15 +19,23 @@ platform=$(uname -s)
 scratch_parent=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
 
 process_start() {
-  local stat_line
+  local stat_line state start
   local -a fields
   if [[ $platform == Linux ]]; then
     stat_line=$(<"/proc/$1/stat") || return 1
     # Everything before the last ') ' is the PID and comm (which can contain spaces).
     read -ra fields <<<"${stat_line##*) }"
-    printf '%s\n' "${fields[19]}"
+    state=${fields[0]} start=${fields[19]}
   else
-    LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" | LC_ALL=C tr -cd '[:alnum:]'
+    stat_line=$(LC_ALL=C TZ=UTC0 ps -o state= -o lstart= -p "$1") || return 1
+    read -r state start <<<"$stat_line"
+    start=$(printf '%s' "$start" | LC_ALL=C tr -cd '[:alnum:]')
+  fi
+  if [[ $state == Z* || $state == X ]]; then
+    # A zombie PID still responds to kill -0 but its launcher has exited.
+    printf '%s\n' exited
+  else
+    printf '%s\n' "$start"
   fi
 }
 
