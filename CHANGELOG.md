@@ -53,6 +53,8 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 - Keep the scheduled audit focused on shipped dependencies and use a shallow checkout.
 
+- Run WebKit with phase-local media scratch when the browser namespace supports bind mounts.
+
 ## [0.8.3] — 2026-11-17
 
 ### Fixed
