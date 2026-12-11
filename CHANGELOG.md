@@ -45,6 +45,8 @@ Notable changes to medallion-terminal-core. Versions follow semver.
   `tsc --noEmit` fails on `src/widgets/Timeseries.tsx` (TS2322, TS7006),
   while the same tree passes without it.
 
+- Update DOMPurify, ws, glob, and minimatch pins.
+
 ## [0.8.3] — 2026-11-17
 
 ### Fixed

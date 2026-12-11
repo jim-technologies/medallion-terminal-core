@@ -2,6 +2,11 @@
 # `pnpm.onlyBuiltDependencies` field in package.json). esbuild fetches its
 # native binary via a postinstall build; allowing it lets this package build
 # its dist/ bundle.
+overrides:
+  'glob@>=10.0.0 <14.0.6': 14.0.6
+  'minimatch@>=9.0.0 <11.0.10': 11.0.10
+  "ws@>=8.0.0 <8.23.0": 8.23.0
+
 allowBuilds:
   esbuild: true
 
