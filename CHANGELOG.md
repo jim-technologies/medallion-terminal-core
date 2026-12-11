@@ -55,6 +55,7 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 - Run WebKit with phase-local media scratch when the browser namespace supports bind mounts.
   Use the loopback-only namespace when that mount would hide a checkout or tools under `/var/tmp`.
+  Ignore absent PATH directories and refuse commands whose executable would be hidden by the scratch mount.
 
 ## [0.8.3] — 2026-11-17
 

@@ -31,8 +31,8 @@ cat >"$normal/bin/fixture-tool" <<'TOOL'
 set -eu
 [ "$(readlink /proc/self/ns/net)" != "$outer_net_ns" ]
 if [ "${1-}" = media ]; then
-  [ ! -e /var/tmp/fixture-marker ]
   touch /var/tmp/test-spool
+  [ ! -e /var/tmp/fixture-marker ]
 else
   [ -f /var/tmp/fixture-marker ]
 fi
@@ -40,6 +40,13 @@ printf '%s\n' 'fixture tool ran'
 TOOL
 chmod +x "$normal/bin/fixture-tool"
 cp "$normal/bin/fixture-tool" "$checkout/node_modules/.bin/"
+mkdir -p "$fixture/bin"
+cat >"$fixture/var-tmp/c956-tool" <<'TOOL'
+#!/bin/sh
+printf '%s\n' 'c956-tool ran'
+TOOL
+chmod +x "$fixture/var-tmp/c956-tool"
+ln -s /var/tmp/c956-tool "$fixture/bin/c956-tool"
 
 unshare -rm -- sh -eu -s -- "$fixture" <<'CASES'
 fixture=$1
@@ -59,31 +66,41 @@ check() {
   status=0
   output=$("$@" 2>&1) || status=$?
   case "$status:$output" in
-    0:*"$expected"*'fixture tool ran'*) printf 'PASS %s\n' "$label" ;;
+    $expected) printf 'PASS %s\n' "$label" ;;
     *)
-      printf 'FAIL %s (exit %s, expected %s)\n%s\n' "$label" "$status" "$expected" "$output" >&2
+      printf 'FAIL %s (exit %s)\n%s\n' "$label" "$status" "$output" >&2
       failures=$((failures + 1))
       ;;
   esac
 }
 
 cd "$checkout"
-check 'checkout under /var/tmp finds its tool' 'working directory' \
+check 'checkout under /var/tmp finds its tool' '0:*working directory*fixture tool ran*' \
   env PATH="$checkout/node_modules/.bin:$original_path" scripts/browser-phase fixture-tool
-check 'working directory alone under /var/tmp' 'working directory' \
+check 'working directory alone under /var/tmp' '0:*working directory*fixture tool ran*' \
   env PATH="$normal/bin:$original_path" "$normal/scripts/browser-phase" fixture-tool
 
 cd "$normal"
-check 'wrapper in a checkout under /var/tmp' 'repo root' \
+check 'wrapper in a checkout under /var/tmp' '0:*repo root*fixture tool ran*' \
   env PATH="$normal/bin:$original_path" "$checkout/scripts/browser-phase" fixture-tool
-check 'tool directory under /var/tmp' 'PATH entry' \
+check 'tool directory under /var/tmp' '0:*PATH entry*fixture tool ran*' \
   env PATH="$original_path:$checkout/node_modules/.bin" scripts/browser-phase fixture-tool
-check 'tool directory resolves under /var/tmp' 'PATH entry' \
+check 'tool directory resolves under /var/tmp' '0:*PATH entry*fixture tool ran*' \
   env PATH="$original_path:../tool-link" scripts/browser-phase fixture-tool
-check 'tool path starts under /var/tmp and points outside' 'PATH entry' \
+check 'tool path starts under /var/tmp and points outside' '0:*PATH entry*fixture tool ran*' \
   env PATH="$original_path:/var/tmp/linked-bin" scripts/browser-phase fixture-tool
-check 'ordinary checkout keeps its private media scratch' 'loopback namespace and private media scratch' \
+check 'ordinary checkout keeps its private media scratch' '0:*loopback namespace and private media scratch*fixture tool ran*' \
   env PATH="/var/tmp-other:$normal/bin:$original_path:" scripts/browser-phase fixture-tool media
+
+mount -o remount,bind,ro /var/tmp
+[ ! -e /var/tmp/c956-absent-bin ]
+check 'absent PATH entry keeps private scratch writable' '0:*loopback namespace and private media scratch*fixture tool ran*' \
+  env PATH="$normal/bin:$original_path:/var/tmp/c956-absent-bin" scripts/browser-phase fixture-tool media
+
+[ "$(env PATH="$fixture/bin:$original_path" c956-tool)" = 'c956-tool ran' ]
+check 'PATH executable symlink into /var/tmp is refused before hiding its target' \
+  '126:[[]browser-phase] refusing c956-tool because private media scratch would hide its executable under /var/tmp' \
+  env PATH="$fixture/bin:$original_path" scripts/browser-phase c956-tool
 [ ! -e /var/tmp/test-spool ]
 [ "$failures" -eq 0 ]
 CASES

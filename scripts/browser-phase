@@ -45,8 +45,30 @@ media_mount_conflict() {
     entry=${path_entries%%:*}
     path_entries=${path_entries#*:}
     # Empty entries refer to the working directory, checked above.
-    if [ -n "$entry" ] && uses_var_tmp "$entry"; then
+    if [ -n "$entry" ] && [ -d "$entry" ] && uses_var_tmp "$entry"; then
       printf 'PATH entry %s\n' "$entry"
+      return
+    fi
+  done
+  return 1
+}
+
+command_uses_var_tmp() {
+  case "$1" in
+    */*)
+      [ -f "$1" ] && [ -x "$1" ] && uses_var_tmp "$1"
+      return
+      ;;
+  esac
+
+  # exec searches for an external executable even for a shell builtin name.
+  path_entries=${PATH-}:
+  while [ -n "$path_entries" ]; do
+    entry=${path_entries%%:*}
+    path_entries=${path_entries#*:}
+    candidate=${entry:-.}/$1
+    if [ -f "$candidate" ] && [ -x "$candidate" ]; then
+      uses_var_tmp "$candidate"
       return
     fi
   done
@@ -65,6 +87,10 @@ if [ "$(uname -s)" = Linux ] &&
     media_tmp=$(mktemp -d "${TMPDIR:-/tmp}/browser-media.XXXXXX")
     trap 'rm -rf -- "$media_tmp"' EXIT
     if unshare -rm -- mount --bind "$media_tmp" /var/tmp >/dev/null 2>&1; then
+      if command_uses_var_tmp "$1"; then
+        printf '[browser-phase] refusing %s because private media scratch would hide its executable under /var/tmp\n' "$1" >&2
+        exit 126
+      fi
       # The inner shell receives the scratch path and expands its own arguments.
       # shellcheck disable=SC2016
       unshare -rmn -- sh -ec '
