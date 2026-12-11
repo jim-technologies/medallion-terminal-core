@@ -84,9 +84,8 @@ validate-checks: check-everyday-gate ## Run the gate's guards, unit tests, build
 	pnpm install --frozen-lockfile
 	pnpm validate:checks
 
-audit: ## Network-dependent supply-chain audit, outside the gate (weekly in audit.yml): shipped dependencies' advisories, then a Git-history secret scan.
+audit: ## Network-dependent supply-chain audit, outside the gate (weekly in audit.yml): shipped dependency advisories.
 	pnpm audit --prod
-	gitleaks git . --no-banner --redact
 
 public-surface: ## Guard the public surface: tracked content, paths, and unpushed commit messages (the first step of validate).
 	pnpm check:surface

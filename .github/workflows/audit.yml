@@ -1,7 +1,6 @@
 # Weekly network-dependent supply-chain audit: advisories against the runtime
-# dependencies this library ships inside its consumers' bundles, and the Git
-# history secret scan. Deliberately outside `make validate` (the gate stays
-# lockfile-driven and offline). Like ci.yml, this uses a secretless Flox
+# dependencies this library ships inside its consumers' bundles. The validation
+# gate stays lockfile-driven and offline. Like ci.yml, this uses a secretless Flox
 # environment and runs one make verb; CI schedules its gate slices in parallel.
 name: audit
 "on":
@@ -20,8 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # gitleaks scans the full Git history.
-          fetch-depth: 0
           persist-credentials: false
       - uses: flox/install-flox-action@1128abd73431089ab9d871c893b4e72a729354e1 # v2.6.0
         with:

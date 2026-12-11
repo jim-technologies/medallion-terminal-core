@@ -51,6 +51,8 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 - Restrict manual Pages publishing to the default branch and grant publish permissions only to the deploy job.
 
+- Keep the scheduled audit focused on shipped dependencies and use a shallow checkout.
+
 ## [0.8.3] — 2026-11-17
 
 ### Fixed
