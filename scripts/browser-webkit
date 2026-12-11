@@ -24,13 +24,32 @@ else
   refuse
 fi
 
-# The shell inside the browser namespace expands the mount source and command.
+# Open the caller's /var/tmp before covering it. Mount through that descriptor
+# without canonicalizing the source back to the now-covered pathname.
 # shellcheck disable=SC2016
 exec unshare "$namespace" -- /bin/sh -ec '
-  if ! mount --rbind "$1" /var/tmp; then
+  exec 9</var/tmp
+  if ! mount -t tmpfs -o mode=0700,nosuid,nodev tmpfs /var/tmp; then
     printf "%s\n" "[browser-webkit] headed WebKitGTK could not mount private scratch at /var/tmp" >&2
     exit 69
   fi
-  shift
+  for entry in /proc/self/fd/9/* /proc/self/fd/9/.[!.]* /proc/self/fd/9/..?*; do
+    target=/var/tmp/${entry##*/}
+    if [ -L "$entry" ]; then
+      # Linux bind mounts follow symlinks. Preserve the link text, including
+      # relative or dangling targets and trailing newlines.
+      link=$(readlink -n -- "$entry" && printf .)
+      ln -s -- "${link%.}" "$target"
+      continue
+    elif [ -d "$entry" ]; then
+      mkdir -- "$target"
+    elif [ -e "$entry" ]; then
+      : >"$target"
+    else
+      continue
+    fi
+    mount --no-canonicalize --rbind -- "$entry" "$target"
+  done
+  exec 9<&-
   exec "$@"
-' browser-webkit "$scratch/media" "$MEDALLION_WEBKIT_EXECUTABLE" "$@"
+' browser-webkit "$MEDALLION_WEBKIT_EXECUTABLE" "$@"

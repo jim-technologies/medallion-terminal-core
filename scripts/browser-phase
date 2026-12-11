@@ -18,48 +18,34 @@ esac
 platform=$(uname -s)
 scratch_parent=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
 
-process_start() {
-  local stat_line state start
-  local -a fields
-  if [[ $platform == Linux ]]; then
-    stat_line=$(<"/proc/$1/stat") || return 1
-    # Everything before the last ') ' is the PID and comm (which can contain spaces).
-    read -ra fields <<<"${stat_line##*) }"
-    state=${fields[0]} start=${fields[19]}
-  else
-    stat_line=$(LC_ALL=C TZ=UTC0 ps -o state= -o lstart= -p "$1") || return 1
-    read -r state start <<<"$stat_line"
-    start=$(printf '%s' "$start" | LC_ALL=C tr -cd '[:alnum:]')
-  fi
-  if [[ $state == Z* || $state == X ]]; then
-    # A zombie PID still responds to kill -0 but its launcher has exited.
-    printf '%s\n' exited
-  else
-    printf '%s\n' "$start"
-  fi
-}
+lock_fd() {
+  python3 -c '
+import fcntl
+import sys
 
-# The directory name records the owner atomically, even if mktemp's caller
-# dies before it can write metadata. Never sweep another PID namespace's runs.
-pid_namespace=0
-if [[ $platform == Linux ]]; then
-  pid_namespace=$(readlink /proc/self/ns/pid)
-  pid_namespace=${pid_namespace:5:-1}
-fi
-owner_pattern="^browser-media\.${pid_namespace}\.([1-9][0-9]*)\.([[:alnum:]]+)\.[[:alnum:]]{6}$"
-for previous in "$scratch_parent"/browser-media.*; do
-  [[ -d $previous && ! -L $previous && -O $previous && ${previous##*/} =~ $owner_pattern ]] || continue
-  owner=${BASH_REMATCH[1]} start=${BASH_REMATCH[2]}
-  if kill -0 "$owner" 2>/dev/null; then
-    current_start=$(process_start "$owner" 2>/dev/null) || continue
-    [[ -n $current_start && $current_start != "$start" ]] || continue
-  fi
-  rm -rf -- "$previous"
-done
+flags = fcntl.LOCK_EX
+if len(sys.argv) > 2:
+    flags |= fcntl.LOCK_NB
+try:
+    fcntl.flock(int(sys.argv[1]), flags)
+except BlockingIOError:
+    sys.exit(1)
+' "$@"
+}
 
 scratch=
 child=
 pending_signal=
+foreground_group=
+# Invoked by the EXIT trap.
+# shellcheck disable=SC2329
+cleanup() {
+  trap '' HUP INT TERM
+  if [[ -n $foreground_group ]]; then
+    python3 -c "$terminal_control" restore "$foreground_group" || :
+  fi
+  [[ -z $scratch ]] || rm -rf -- "$scratch"
+}
 cancel() {
   local attempt
   if [[ -z $child ]]; then
@@ -79,13 +65,31 @@ cancel() {
   wait "$child" 2>/dev/null || :
   exit "$2"
 }
-trap '[[ -z $scratch ]] || rm -rf -- "$scratch"' EXIT
+trap 'cleanup' EXIT
 trap 'cancel HUP 129' HUP
 trap 'cancel INT 130' INT
 trap 'cancel TERM 143' TERM
 
-owner_start=$(process_start "$$")
-scratch=$(mktemp -d "$scratch_parent/browser-media.$pid_namespace.$$.$owner_start.XXXXXX")
+# Serialize publishing against the sweep. A missing lock means the launcher
+# died during setup or is already removing the scratch. Open existing locks
+# without creating them so a sweep cannot race with normal cleanup.
+exec 8<"$scratch_parent"
+lock_fd 8
+for previous in "$scratch_parent"/browser-media.????????????; do
+  [[ ${previous##*/} =~ ^browser-media\.[[:alnum:]]{12}$ &&
+    -d $previous && ! -L $previous && -O $previous && ! -L $previous/.owner.lock ]] || continue
+  (
+    if [[ ! -e $previous/.owner.lock ]] ||
+      { exec 7<"$previous/.owner.lock" && lock_fd 7 nonblocking; } 2>/dev/null; then
+      rm -rf -- "$previous"
+    fi
+  )
+done
+scratch=$(mktemp -d "$scratch_parent/browser-media.XXXXXXXXXXXX")
+exec 9>>"$scratch/.owner.lock"
+lock_fd 9
+exec 8<&-
+
 export TMPDIR="$scratch" TMP="$scratch" TEMP="$scratch"
 if [ "$platform" = Linux ]; then
   # Keep Playwright pointed at the browser installation selected before
@@ -150,11 +154,44 @@ else
   fi
 fi
 
-# Job control gives the asynchronous child its own process group before wait.
+# A tty can be open on stdin without being this session's controlling terminal.
+# Have the child claim the terminal before it execs the command, so even its
+# first read runs in the foreground. The launcher restores the saved group.
+if [[ -t 0 ]]; then
+  terminal_control='
+import errno
+import os
+import signal
+import sys
+
+action = sys.argv[1]
+if action == "get":
+    try:
+        print(os.tcgetpgrp(0))
+    except OSError as error:
+        if error.errno != errno.ENOTTY:
+            raise
+else:
+    previous_handler = signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+    os.tcsetpgrp(0, os.getpgrp() if action == "take" else int(sys.argv[2]))
+    if action == "take":
+        signal.signal(signal.SIGTTOU, previous_handler)
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+        os.execvp(sys.argv[2], sys.argv[2:])
+'
+  foreground_group=$(python3 -c "$terminal_control" get)
+  if [[ -n $foreground_group ]]; then
+    set -- python3 -c "$terminal_control" take "$@"
+  fi
+fi
+
+# Job control puts the child in its own process group even with a piped stdin.
 [[ -z $pending_signal ]] || exit "$pending_status"
 set -m
-"$@" &
+"$@" 9>&- &
 child=$!
+# With the process group established, wait for exit even if the child stops.
+set +m
 [[ -z $pending_signal ]] || cancel "$pending_signal" "$pending_status"
 status=0
 wait "$child" || status=$?

@@ -88,18 +88,21 @@ async function check(mode, signal, { ignore = false, disk = false } = {}) {
       const privateMedia = join(scratch, 'media/sample')
       running.kill(signal)
       if (disk) {
-        // The fallback sweeps on the next launch, after the supervisor has
-        // reaped its command group. The parent revision shares its own group.
+        // The command is still alive when the new launcher sweeps. A
+        // descriptor inherited by that command would keep the lock held.
         await once(running, 'exit')
         assert.ok(existsSync(privateMedia), 'fallback sample should await the next launch')
+        execFileSync(launcher, ['true'], { env })
+        assert.ok(!existsSync(scratch), 'command retained the dead launcher’s lock')
         kill(-pid, 'SIGKILL')
         kill(-running.pid, 'SIGKILL')
       } else {
-        assert.deepEqual(readdirSync(scratch), [], 'caller must see only the empty tmpfs mount point')
+        assert.deepEqual(readdirSync(scratch).filter(file => file !== '.owner.lock'), [],
+          'caller must not see media under the tmpfs mount point')
+        execFileSync(launcher, ['true'], { env })
+        assert.ok(!existsSync(scratch), 'next launch left stale scratch behind')
       }
       assert.deepEqual(await within(closed, 3000, 'command survived launcher SIGKILL'), [null, 'SIGKILL'])
-      execFileSync(launcher, ['true'], { env })
-      assert.ok(!existsSync(scratch), 'next launch left stale scratch behind')
     } else {
       running.kill(signal)
       const status = { SIGTERM: 143, SIGINT: 130, SIGHUP: 129 }[signal]
@@ -121,45 +124,46 @@ async function check(mode, signal, { ignore = false, disk = false } = {}) {
   }
 }
 
-function checkOwnerIdentity() {
-  const start = readFileSync('/proc/self/stat', 'utf8').split(') ').at(-1).split(' ')[19]
-  const prefix = join(fixture, `browser-media.${namespace.slice(5, -1)}.${process.pid}`)
-  const live = `${prefix}.${start}.active`
-  const stale = `${prefix}.0.stale0`
-  mkdirSync(live, { mode: 0o700 })
-  mkdirSync(stale, { mode: 0o700 })
-  execFileSync(launcher, ['true'], { env: { ...process.env, TMPDIR: fixture, MEDALLION_TEST_BROWSER_NETNS: 'off' } })
-  assert.ok(existsSync(live), 'sweep removed scratch owned by a live phase')
-  assert.ok(!existsSync(stale), 'sweep kept scratch from a previous owner of a live PID')
-  console.log('PASS sweep verifies the owner start time')
-}
-
-async function checkUnreapedOwner() {
-  // Leave the child in procfs until the sweep finishes.
-  const parent = spawn('python3', ['-c', `
-import os, sys
-pid = os.fork()
-if pid == 0:
-    os._exit(0)
-os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
-print(pid, flush=True)
-sys.stdin.read()
-os.waitpid(pid, 0)
-`])
-  const closed = once(parent, 'close')
+const pidNamespace = ['-rpf', '--kill-child', '--mount-proc', '--']
+const pidNamespaceAvailable = spawnSync('unshare', [...pidNamespace, 'true']).status === 0
+async function checkAcrossNamespaces(replacement) {
+  const label = replacement ? 'replacement PID namespace' : 'outer PID namespace'
+  const env = {
+    ...process.env, TMPDIR: fixture, MEDALLION_TEST_BROWSER_NETNS: 'off', PATH: `${shim}:${process.env.PATH}`,
+  }
+  const ready = join(fixture, `ready-${++count}`)
+  const running = spawn('unshare', [...pidNamespace, 'sh', '-ec', `
+    "$@" &
+    launcher=$!
+    read -r release
+    kill -KILL "$launcher"
+    wait "$launcher" || :
+  `, 'pid-namespace', launcher, process.execPath, '-e', producer, ready, 'yes', 'no'], { env })
+  const closed = once(running, 'close')
+  running.stdout.resume()
+  running.stderr.resume()
+  const sweep = () => replacement
+    ? execFileSync('unshare', [...pidNamespace, launcher, 'true'], { env })
+    : execFileSync(launcher, ['true'], { env })
   try {
-    const [output] = await within(once(parent.stdout, 'data'), 3000, 'zombie fixture did not start')
-    const pid = Number(output.toString().trim())
-    const [state, ...fields] = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ')
-    assert.equal(state, 'Z')
-    const path = join(fixture, `browser-media.${namespace.slice(5, -1)}.${pid}.${fields[18]}.zombie`)
-    mkdirSync(path, { mode: 0o700 })
-    execFileSync(launcher, ['true'], { env: { ...process.env, TMPDIR: fixture, MEDALLION_TEST_BROWSER_NETNS: 'off' } })
-    assert.ok(!existsSync(path), 'sweep kept scratch from an exited owner with an unreaped PID')
-    console.log('PASS sweep reclaims scratch from an unreaped owner')
+    for (let tries = 0; !existsSync(ready) && tries < 200; tries++) await delay(20)
+    const { scratch, namespace: ownerNamespace } = JSON.parse(readFileSync(ready, 'utf8'))
+    assert.notEqual(ownerNamespace, namespace)
+    const media = join(scratch, 'media/sample')
+    sweep()
+    assert.equal(readFileSync(media, 'utf8'), 'synthetic media', 'sweep removed the live owner’s media')
+    running.stdin.end('release\n')
+    assert.deepEqual(await within(closed, 3000, 'owning PID namespace survived'), [0, null])
+    assert.ok(existsSync(media), 'abandoned fallback media should await the next launch')
+    sweep()
+    assert.ok(!existsSync(scratch), 'sweep left scratch from a dead PID namespace')
+    console.log(`PASS C1008-F3 ${label} preserves live scratch and sweeps abandoned scratch`)
+  } catch (error) {
+    failures++
+    console.error(`FAIL C1008-F3 ${label}: ${error.message}`)
   } finally {
-    parent.stdin.end()
-    await within(closed, 3000, 'could not reap zombie fixture')
+    if (running.exitCode === null && running.signalCode === null) running.kill('SIGKILL')
+    await within(closed, 3000, 'could not reap owning PID namespace')
   }
 }
 
@@ -174,8 +178,17 @@ try {
   await check('off', 'SIGTERM', { disk: true })
   if (namespaceAvailable) await check('auto', 'SIGTERM', { disk: true })
   await check('off', 'SIGKILL', { disk: true })
-  await checkUnreapedOwner()
-  checkOwnerIdentity()
+  if (pidNamespaceAvailable) {
+    await checkAcrossNamespaces(true)
+    await checkAcrossNamespaces(false)
+  } else {
+    console.log('SKIP C1008-F3 cross-PID-namespace cases (namespace unavailable)')
+  }
+  const unfinished = join(fixture, 'browser-media.incomplete00')
+  mkdirSync(unfinished, { mode: 0o700 })
+  execFileSync(launcher, ['true'], { env: { ...process.env, TMPDIR: fixture, MEDALLION_TEST_BROWSER_NETNS: 'off' } })
+  assert.ok(!existsSync(unfinished), 'sweep left scratch from a launcher killed during registration')
+  console.log('PASS C1008-F3 sweeps scratch left before the owner file was created')
 } finally {
   rmSync(fixture, { recursive: true, force: true })
 }

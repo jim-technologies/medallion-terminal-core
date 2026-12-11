@@ -1064,20 +1064,24 @@ host-network retry.
 
 Each browser phase gets a mode-0700 scratch directory under `TMPDIR`. It also
 holds the Linux XDG directories and headless WebKit's native media spool (WPE).
-For headed Linux WebKitGTK, Playwright mounts the phase's `media` directory at
-`/var/tmp` in the browser's own mount namespace. Headed WebKitGTK refuses to
-start if this mount is unavailable. The runner and its tools see the caller's
-`/var/tmp`, including when the checkout is there.
+Headed Linux WebKitGTK uses a mode-0700 tmpfs for new files directly under
+`/var/tmp` in its own mount namespace. It bind-mounts the caller's existing
+top-level entries at their original paths and recreates symbolic links with
+their original targets. Headed WebKitGTK refuses to start if it cannot set up
+that mount. The runner and its tools see the caller's `/var/tmp`.
 
-The launcher forwards `TERM`, `INT` and `HUP` to the command's process group.
+When stdin is a controlling terminal, the command's process group is in the
+foreground while it runs. The launcher restores the previous foreground
+group on exit. It forwards `TERM`, `INT` and `HUP` to the command's process group.
 It allows up to two seconds for shutdown before sending `KILL`, then removes
 the scratch directory and returns the signal's conventional exit status. On
 Linux with the required namespace support, the phase uses a private tmpfs and
 a PID namespace tied to the launcher. Killing the launcher also ends the
 namespace and releases its media data. With filesystem-backed scratch, data
-can remain after `SIGKILL` until the next launch with the same scratch parent
-and PID namespace. Every launch sweeps directories whose recorded PID and
-start time no longer match a live owner, including empty tmpfs mount points.
+can remain after `SIGKILL` until the next launch with the same scratch parent.
+Each launcher exclusively locks its scratch directory's owner file. Every
+launch sweeps scratch directories whose locks it can acquire, including tmpfs
+mount points left by launchers in an earlier PID namespace.
 
 CI runs the full gate across the parallel jobs above, with Chromium and
 Firefox on the hosted runner.

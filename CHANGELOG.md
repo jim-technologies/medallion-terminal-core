@@ -54,8 +54,10 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 - Keep the scheduled audit focused on shipped dependencies and use a shallow checkout.
 
 - Give browser phases private temporary and XDG directories. Redirect headless
-  WebKit's media spool and mount private `/var/tmp` for headed WebKitGTK alone.
-  Propagate cancellation to the command group and reclaim scratch after `SIGKILL`.
+  WebKit's media spool and give headed WebKitGTK a private `/var/tmp` that
+  preserves existing entries. Give commands foreground terminal access and
+  propagate cancellation to their process groups. Reclaim abandoned scratch
+  using file locks across PID namespaces.
 
 ## [0.8.3] — 2026-11-17
 
