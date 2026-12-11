@@ -51,5 +51,7 @@ exec unshare "$namespace" -- /bin/sh -ec '
     mount --no-canonicalize --rbind -- "$entry" "$target"
   done
   exec 9<&-
+  # Reopen the working directory through the new mount view.
+  cd -- "$PWD"
   exec "$@"
 ' browser-webkit "$MEDALLION_WEBKIT_EXECUTABLE" "$@"

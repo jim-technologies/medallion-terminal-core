@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# In disk-fallback mode, killing the launcher can leave headed WebKitGTK
+# running. Its private tmpfs lives in the browser's mount namespace, is
+# invisible to other users, and is freed when the browser exits.
+# Job control (Ctrl-Z) during a phase is unsupported. Use Ctrl-C. After a
+# launcher SIGKILL following terminal handoff, the invoking shell takes the
+# terminal back when it reaps the launcher.
+# Round 4 never shipped, so its scratch names need no migration.
 set -euo pipefail
 
 if [ "$#" -eq 0 ]; then

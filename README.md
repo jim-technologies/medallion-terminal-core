@@ -1067,21 +1067,30 @@ holds the Linux XDG directories and headless WebKit's native media spool (WPE).
 Headed Linux WebKitGTK uses a mode-0700 tmpfs for new files directly under
 `/var/tmp` in its own mount namespace. It bind-mounts the caller's existing
 top-level entries at their original paths and recreates symbolic links with
-their original targets. Headed WebKitGTK refuses to start if it cannot set up
-that mount. The runner and its tools see the caller's `/var/tmp`.
+their original targets. It reopens its working directory through that mount
+view so relative creates from `/var/tmp` land in the private tmpfs. Headed
+WebKitGTK refuses to start if it cannot set up that mount. The runner and its
+tools see the caller's `/var/tmp`.
 
 When stdin is a controlling terminal, the command's process group is in the
 foreground while it runs. The launcher restores the previous foreground
-group on exit. It forwards `TERM`, `INT` and `HUP` to the command's process group.
+group on exit. Job control (Ctrl-Z) during a phase is unsupported. Use Ctrl-C.
+If the launcher is killed with `SIGKILL` after terminal handoff, the invoking
+shell takes the terminal back when it reaps the launcher. The launcher
+forwards `TERM`, `INT` and `HUP` to the command's process group.
 It allows up to two seconds for shutdown before sending `KILL`, then removes
 the scratch directory and returns the signal's conventional exit status. On
 Linux with the required namespace support, the phase uses a private tmpfs and
 a PID namespace tied to the launcher. Killing the launcher also ends the
 namespace and releases its media data. With filesystem-backed scratch, data
 can remain after `SIGKILL` until the next launch with the same scratch parent.
+In disk-fallback mode, killing the launcher can leave headed WebKitGTK running.
+Its private tmpfs lives in the browser's mount namespace, is invisible to other
+users, and is freed when the browser exits.
 Each launcher exclusively locks its scratch directory's owner file. Every
 launch sweeps scratch directories whose locks it can acquire, including tmpfs
-mount points left by launchers in an earlier PID namespace.
+mount points left by launchers in an earlier PID namespace. Round 4 never
+shipped, so its scratch names need no migration.
 
 CI runs the full gate across the parallel jobs above, with Chromium and
 Firefox on the hosted runner.

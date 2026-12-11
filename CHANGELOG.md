@@ -55,7 +55,8 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 - Give browser phases private temporary and XDG directories. Redirect headless
   WebKit's media spool and give headed WebKitGTK a private `/var/tmp` that
-  preserves existing entries. Give commands foreground terminal access and
+  preserves existing entries and receives relative creates from a `/var/tmp`
+  working directory. Give commands foreground terminal access and
   propagate cancellation to their process groups. Reclaim abandoned scratch
   using file locks across PID namespaces.
 

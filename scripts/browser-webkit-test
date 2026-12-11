@@ -60,5 +60,22 @@ check 'headed WebKitGTK refuses when the private tmpfs mount fails' \
 check 'headless WebKit plays without a browser mount namespace' \
   "$checkout/scripts/browser-phase" env PATH="$TMPDIR/no-namespace:$PATH" \
   node "$here/browser-webkit-test.mjs" "$checkout" headless
+
+relative_create() (
+  cd /var/tmp
+  outer_entries=$(ls -A)
+  status=0
+  MEDALLION_WEBKIT_EXECUTABLE=/bin/sh "$checkout/scripts/browser-phase" \
+    "$checkout/scripts/browser-webkit" -ec '
+      printf "%s\n" "private write" >browser-relative-create
+      grep -qx "private write" /var/tmp/browser-relative-create
+    ' || status=$?
+  if [ "$(ls -A)" != "$outer_entries" ]; then
+    printf '%s\n' 'relative create changed the outer /var/tmp' >&2
+    exit 1
+  fi
+  exit "$status"
+)
+check 'headed WebKitGTK creates relative files in its private /var/tmp' relative_create
 exit "$failures"
 CASES
