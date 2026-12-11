@@ -1,0 +1,51 @@
+#!/bin/sh
+# Run the pinned WebKit against a job-local outer /var/tmp in both mount modes.
+set -eu
+
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+checkout=$(CDPATH='' cd -- "${1:-$here/..}" && pwd -P)
+fixture=$(mktemp -d "${TMPDIR:-/tmp}/browser-webkit-test.XXXXXX")
+trap 'rm -rf -- "$fixture"' EXIT
+mkdir -p "$fixture/outer" "$fixture/x11/.X11-unix" "$fixture/no-namespace" "$fixture/no-mount"
+chmod 1777 "$fixture/x11" "$fixture/x11/.X11-unix"
+printf '%s\n' 'caller marker' >"$fixture/outer/marker"
+printf '#!/bin/sh\nexit 1\n' >"$fixture/no-namespace/unshare"
+cp "$fixture/no-namespace/unshare" "$fixture/no-mount/mount"
+chmod +x "$fixture/no-namespace/unshare" "$fixture/no-mount/mount"
+export TMPDIR="$fixture" PLAYWRIGHT_PROJECTS=webkit GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1
+
+unshare -rm -- sh -eu -s -- "$here" "$checkout" <<'CASES'
+here=$1 checkout=$2
+mount --rbind "$TMPDIR/outer" /var/tmp
+mount --rbind "$TMPDIR/x11" /tmp
+mount -o remount,bind,ro /var/tmp
+
+failures=0
+check() {
+  label=$1
+  shift
+  if "$@" && [ -z "$(find "$TMPDIR" -maxdepth 1 -name 'browser-media.*' -print)" ]; then
+    printf 'PASS %s\n' "$label"
+  else
+    printf 'FAIL %s\n' "$label" >&2
+    failures=$((failures + 1))
+  fi
+}
+
+check 'C992-F1 headed playback with read-only outer /var/tmp' \
+  "$checkout/scripts/browser-phase" xvfb-run -a node "$here/browser-webkit-test.mjs" "$checkout" headed
+mount -o remount,bind,rw /var/tmp
+check 'C992-F1 headed playback with writable outer /var/tmp' \
+  "$checkout/scripts/browser-phase" xvfb-run -a node "$here/browser-webkit-test.mjs" "$checkout" headed
+# A namespace failure must refuse GTK, while WPE still uses redirected scratch.
+check 'headed WebKitGTK refuses without a mount namespace' \
+  "$checkout/scripts/browser-phase" env PATH="$TMPDIR/no-namespace:$PATH" \
+  xvfb-run -a node "$here/browser-webkit-test.mjs" "$checkout" refuse
+check 'headed WebKitGTK refuses when the private bind mount fails' \
+  "$checkout/scripts/browser-phase" env PATH="$TMPDIR/no-mount:$PATH" \
+  xvfb-run -a node "$here/browser-webkit-test.mjs" "$checkout" refuse-mount
+check 'headless WebKit plays without a browser mount namespace' \
+  "$checkout/scripts/browser-phase" env PATH="$TMPDIR/no-namespace:$PATH" \
+  node "$here/browser-webkit-test.mjs" "$checkout" headless
+exit "$failures"
+CASES

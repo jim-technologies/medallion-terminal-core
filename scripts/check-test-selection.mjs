@@ -48,7 +48,10 @@ for (const [value, expected] of [
     assert.equal(project.launch.env.LD_AUDIT, undefined, `${project.name} inherits no loader audit`)
     assert.equal(project.launch.env.PULSE_SERVER !== undefined, project === firefox && nativeFirefox, `${project.name} audio server`)
     assert.equal(project.launch.env.PULSE_COOKIE?.endsWith('/test-results/browser-audio.cookie') ?? false, project === firefox && nativeFirefox, `${project.name} audio cookie`)
-    assert.equal(project.launch.executablePath?.endsWith('/firefox/firefox') ?? false, project === firefox && nativeFirefox, `${project.name} executable`)
+    assert.equal(project.launch.executablePath?.endsWith('/firefox/firefox') ?? false, project === firefox && nativeFirefox, `${project.name} Firefox executable`)
+    const nativeWebKit = process.platform === 'linux' && project.name === 'webkit'
+    assert.equal(project.launch.executablePath?.endsWith('/scripts/browser-webkit') ?? false, nativeWebKit, `${project.name} WebKit executable`)
+    assert.equal(!!project.launch.env.MEDALLION_WEBKIT_EXECUTABLE, nativeWebKit, `${project.name} Playwright WebKit executable`)
   }
   checks++
 }

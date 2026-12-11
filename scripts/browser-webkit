@@ -1,0 +1,36 @@
+#!/bin/sh
+# Playwright's Linux launcher selects WPE when --headless is present and GTK otherwise.
+set -eu
+
+case "$*" in
+  *--headless*) exec "$MEDALLION_WEBKIT_EXECUTABLE" "$@" ;;
+esac
+
+refuse() {
+  printf '%s\n' '[browser-webkit] headed WebKitGTK requires a private /var/tmp mount namespace' >&2
+  exit 69
+}
+
+scratch=${MEDALLION_BROWSER_PHASE_SCRATCH:-}
+[ -n "$scratch" ] && [ -d "$scratch/media" ] || refuse
+
+# Reuse the phase's user namespace if it has mount capabilities. Otherwise
+# create one in this browser process only, including in forced host mode.
+if unshare -m -- true 2>/dev/null; then
+  namespace=-m
+elif unshare -rm -- true 2>/dev/null; then
+  namespace=-rm
+else
+  refuse
+fi
+
+# The shell inside the browser namespace expands the mount source and command.
+# shellcheck disable=SC2016
+exec unshare "$namespace" -- /bin/sh -ec '
+  if ! mount --rbind "$1" /var/tmp; then
+    printf "%s\n" "[browser-webkit] headed WebKitGTK could not mount private scratch at /var/tmp" >&2
+    exit 69
+  fi
+  shift
+  exec "$@"
+' browser-webkit "$scratch/media" "$MEDALLION_WEBKIT_EXECUTABLE" "$@"

@@ -53,8 +53,9 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 - Keep the scheduled audit focused on shipped dependencies and use a shallow checkout.
 
-- Give browser phases private temporary and XDG directories. Point headless WebKit's
-  native media spool at that scratch directory and leave `/var/tmp` visible to the phase.
+- Give browser phases private temporary and XDG directories. Redirect headless
+  WebKit's media spool and mount private `/var/tmp` for headed WebKitGTK alone.
+  Propagate cancellation to the command group and reclaim scratch after `SIGKILL`.
 
 ## [0.8.3] — 2026-11-17
 

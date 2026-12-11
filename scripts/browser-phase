@@ -1,5 +1,5 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 
 if [ "$#" -eq 0 ]; then
   printf '%s\n' 'usage: scripts/browser-phase command [argument ...]' >&2
@@ -17,12 +17,67 @@ esac
 
 platform=$(uname -s)
 scratch_parent=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
-scratch=$(mktemp -d "$scratch_parent/browser-media.XXXXXX")
-trap 'rm -rf -- "$scratch"' EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
+process_start() {
+  local stat_line
+  local -a fields
+  if [[ $platform == Linux ]]; then
+    stat_line=$(<"/proc/$1/stat") || return 1
+    # Everything before the last ') ' is the PID and comm (which can contain spaces).
+    read -ra fields <<<"${stat_line##*) }"
+    printf '%s\n' "${fields[19]}"
+  else
+    LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" | LC_ALL=C tr -cd '[:alnum:]'
+  fi
+}
+
+# The directory name records the owner atomically, even if mktemp's caller
+# dies before it can write metadata. Never sweep another PID namespace's runs.
+pid_namespace=0
+if [[ $platform == Linux ]]; then
+  pid_namespace=$(readlink /proc/self/ns/pid)
+  pid_namespace=${pid_namespace:5:-1}
+fi
+owner_pattern="^browser-media\.${pid_namespace}\.([1-9][0-9]*)\.([[:alnum:]]+)\.[[:alnum:]]{6}$"
+for previous in "$scratch_parent"/browser-media.*; do
+  [[ -d $previous && ! -L $previous && -O $previous && ${previous##*/} =~ $owner_pattern ]] || continue
+  owner=${BASH_REMATCH[1]} start=${BASH_REMATCH[2]}
+  if kill -0 "$owner" 2>/dev/null; then
+    current_start=$(process_start "$owner" 2>/dev/null) || continue
+    [[ -n $current_start && $current_start != "$start" ]] || continue
+  fi
+  rm -rf -- "$previous"
+done
+
+scratch=
+child=
+pending_signal=
+cancel() {
+  local attempt
+  if [[ -z $child ]]; then
+    pending_signal=$1 pending_status=$2
+    return
+  fi
+
+  trap '' HUP INT TERM
+  kill -s "$1" -- "-$child" 2>/dev/null || :
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    kill -0 -- "-$child" 2>/dev/null || break
+    sleep 0.1
+  done
+  if ((attempt == 20)); then
+    kill -KILL -- "-$child" 2>/dev/null || :
+  fi
+  wait "$child" 2>/dev/null || :
+  exit "$2"
+}
+trap '[[ -z $scratch ]] || rm -rf -- "$scratch"' EXIT
+trap 'cancel HUP 129' HUP
+trap 'cancel INT 130' INT
+trap 'cancel TERM 143' TERM
+
+owner_start=$(process_start "$$")
+scratch=$(mktemp -d "$scratch_parent/browser-media.$pid_namespace.$$.$owner_start.XXXXXX")
 export TMPDIR="$scratch" TMP="$scratch" TEMP="$scratch"
 if [ "$platform" = Linux ]; then
   # Keep Playwright pointed at the browser installation selected before
@@ -37,23 +92,64 @@ if [ "$platform" = Linux ]; then
   # Playwright's headless Linux WebKit uses WPE. Its GStreamer download
   # buffer uses this override for the WebKit-Media-* spool files.
   export WPE_SHELL_MEDIA_DISK_CACHE_PATH="$scratch/media"
-  mkdir -m 700 -- "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" \
-    "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$WPE_SHELL_MEDIA_DISK_CACHE_PATH"
+  export MEDALLION_BROWSER_PHASE_SCRATCH="$scratch"
 fi
 
+network_flag=
 if [ "$mode" = off ]; then
   printf '%s\n' '[browser-phase] host network (forced off)' >&2
 elif [ "$platform" = Linux ] &&
-  command -v unshare >/dev/null 2>&1 &&
   command -v ip >/dev/null 2>&1 &&
-  unshare -rn -- sh -ec 'ip link set lo up' >/dev/null 2>&1; then
-  set -- unshare -rn -- sh -ec '
-    ip link set lo up
-    printf "%s\n" "[browser-phase] loopback namespace" >&2
-    exec "$@"
-  ' browser-phase "$@"
+  unshare -rn -- /bin/sh -ec 'ip link set lo up' >/dev/null 2>&1; then
+  network_flag=-n
+  printf '%s\n' '[browser-phase] loopback namespace' >&2
 else
   printf '%s\n' '[browser-phase] host network (namespace unavailable)' >&2
 fi
 
-(exec "$@")
+# The shell in the phase expands these paths after the scratch mount is ready.
+# shellcheck disable=SC2016
+prepare_scratch='
+  if [ -n "${MEDALLION_BROWSER_PHASE_SCRATCH:-}" ]; then
+    mkdir -m 700 -- "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" \
+      "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$WPE_SHELL_MEDIA_DISK_CACHE_PATH"
+  fi
+'
+if [[ $platform == Linux ]] &&
+  setpriv --pdeathsig KILL unshare -rmpf --kill-child --mount-proc -- \
+    mount -t tmpfs -o mode=0700,nosuid,nodev tmpfs "$scratch" >/dev/null 2>&1; then
+  # The monitor dies with this launcher. Its death kills PID 1 in the phase,
+  # which releases the tmpfs even if a browser created its own process group.
+  # shellcheck disable=SC2016
+  set -- setpriv --pdeathsig KILL bash -ec '
+    [[ $PPID == "$1" ]] || exit 143
+    shift
+    exec env --ignore-signal=HUP,INT,TERM "$@"
+  ' browser-phase "$$" unshare -rmpf ${network_flag:+"$network_flag"} --kill-child --mount-proc -- \
+    env --default-signal=HUP,INT,TERM /bin/sh -ec '
+      trap : HUP INT TERM
+      mount -t tmpfs -o mode=0700,nosuid,nodev tmpfs "$TMPDIR"
+      if [ "$1" = -n ]; then ip link set lo up; fi
+      shift
+      '"$prepare_scratch"'
+      (exec "$@")
+    ' browser-phase "$network_flag" "$@"
+else
+  if [[ -n $network_flag ]]; then
+    set -- unshare -rn -- /bin/sh -ec 'ip link set lo up; '"$prepare_scratch"' exec "$@"' browser-phase "$@"
+  else
+    set -- /bin/sh -ec "$prepare_scratch"' exec "$@"' browser-phase "$@"
+  fi
+fi
+
+# Job control gives the asynchronous child its own process group before wait.
+[[ -z $pending_signal ]] || exit "$pending_status"
+set -m
+"$@" &
+child=$!
+[[ -z $pending_signal ]] || cancel "$pending_signal" "$pending_status"
+status=0
+wait "$child" || status=$?
+child=
+[[ -z $pending_signal ]] || exit "$pending_status"
+exit "$status"

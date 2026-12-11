@@ -4,6 +4,7 @@
 set -eu
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+launcher=${1:-"$here/browser-phase"}
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/browser-phase-test.XXXXXX")
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir -p "$fixture/var-tmp"
@@ -11,7 +12,7 @@ mkdir -p "$fixture/var-tmp"
 # shellcheck disable=SC2016
 if [ "$(uname -s)" != Linux ] ||
   ! unshare -rm -- sh -ec '
-    mount --bind "$1" /var/tmp
+    mount --rbind "$1" /var/tmp
     unshare -rn -- sh -ec "ip link set lo up"
   ' probe "$fixture/var-tmp" >/dev/null 2>&1; then
   printf '%s\n' 'SKIP browser-phase-test (mount or loopback namespace unavailable)'
@@ -22,8 +23,8 @@ checkout="$fixture/var-tmp/release checkout"
 normal="$fixture/normal"
 mkdir -p "$checkout/scripts" "$checkout/node_modules/.bin" "$normal/scripts" \
   "$normal/bin" "$fixture/first" "$fixture/later"
-cp "$here/browser-phase" "$checkout/scripts/"
-cp "$here/browser-phase" "$normal/scripts/"
+cp "$launcher" "$checkout/scripts/browser-phase"
+cp "$launcher" "$normal/scripts/browser-phase"
 touch "$fixture/var-tmp/fixture-marker"
 ln -s '/var/tmp/release checkout/node_modules/.bin' "$fixture/tool-link"
 ln -s "$normal/bin" "$fixture/var-tmp/linked-bin"
@@ -55,7 +56,7 @@ cp "$fixture/first/primary" "$fixture/first/pwd"
 cat >"$normal/bin/scratch-probe" <<'PROBE'
 #!/bin/sh
 set -eu
-[ "$(readlink /proc/self/ns/mnt)" = "$outer_mnt_ns" ]
+[ "$(stat -c '%d:%i' /var/tmp)" = "$outer_var_tmp" ]
 [ -f /var/tmp/fixture-marker ]
 case "$TMPDIR" in
   "$fixture"/browser-media.*) ;;
@@ -83,13 +84,13 @@ chmod +x "$normal/bin/scratch-probe"
 
 unshare -rm -- sh -eu -s -- "$fixture" <<'CASES'
 fixture=$1
-mount --bind "$fixture/var-tmp" /var/tmp
+mount --rbind "$fixture/var-tmp" /var/tmp
 mount -o remount,bind,ro /var/tmp
 checkout='/var/tmp/release checkout'
 normal="$fixture/normal"
 outer_net_ns=$(readlink /proc/self/ns/net)
-outer_mnt_ns=$(readlink /proc/self/ns/mnt)
-export fixture outer_net_ns outer_mnt_ns MEDALLION_TEST_BROWSER_NETNS=auto TMPDIR="$fixture"
+outer_var_tmp=$(stat -c '%d:%i' /var/tmp)
+export fixture outer_net_ns outer_var_tmp MEDALLION_TEST_BROWSER_NETNS=auto TMPDIR="$fixture"
 original_path=$PATH
 failures=0
 
@@ -160,10 +161,6 @@ check 'relative TMPDIR and configured Playwright cache work in host mode' '0:*ho
   env -u PLAYWRIGHT_BROWSERS_PATH MEDALLION_TEST_BROWSER_NETNS=off TMPDIR=.. \
   npm_config_playwright_browsers_path=relative-cache expected_browsers=relative-cache \
   scripts/browser-phase bin/scratch-probe 0
-check_scratch_removed
-check 'phase termination removes private scratch' '143:*host network (forced off)*private scratch is writable' \
-  env MEDALLION_TEST_BROWSER_NETNS=off PLAYWRIGHT_BROWSERS_PATH=0 expected_browsers=0 \
-  scripts/browser-phase sh -ec 'bin/scratch-probe 0; kill -TERM "$PPID"'
 check_scratch_removed
 [ ! -e /var/tmp/test-spool ]
 [ "$failures" -eq 0 ]

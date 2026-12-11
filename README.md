@@ -1062,10 +1062,22 @@ the host network. Other platforms and hosts without working user namespaces
 also use the host network. An isolated browser failure propagates without a
 host-network retry.
 
-Each browser phase gets a private directory under `TMPDIR` that the launcher
-removes on exit. On Linux, this directory also holds the phase's XDG directories
-and the native media spool for Playwright's headless WebKit (WPE). Existing
-paths under `/var/tmp` remain available to the runner and its tools.
+Each browser phase gets a mode-0700 scratch directory under `TMPDIR`. It also
+holds the Linux XDG directories and headless WebKit's native media spool (WPE).
+For headed Linux WebKitGTK, Playwright mounts the phase's `media` directory at
+`/var/tmp` in the browser's own mount namespace. Headed WebKitGTK refuses to
+start if this mount is unavailable. The runner and its tools see the caller's
+`/var/tmp`, including when the checkout is there.
+
+The launcher forwards `TERM`, `INT` and `HUP` to the command's process group.
+It allows up to two seconds for shutdown before sending `KILL`, then removes
+the scratch directory and returns the signal's conventional exit status. On
+Linux with the required namespace support, the phase uses a private tmpfs and
+a PID namespace tied to the launcher. Killing the launcher also ends the
+namespace and releases its media data. With filesystem-backed scratch, data
+can remain after `SIGKILL` until the next launch with the same scratch parent
+and PID namespace. Every launch sweeps directories whose recorded PID and
+start time no longer match a live owner, including empty tmpfs mount points.
 
 CI runs the full gate across the parallel jobs above, with Chromium and
 Firefox on the hosted runner.
