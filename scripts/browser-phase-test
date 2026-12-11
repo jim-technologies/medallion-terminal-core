@@ -1,0 +1,89 @@
+#!/bin/sh
+# Exercise the wrapper with a fixture mounted over /var/tmp in a private
+# namespace. The fixture and any media spool files are backed by TMPDIR.
+set -eu
+
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+fixture=$(mktemp -d "${TMPDIR:-/tmp}/browser-phase-test.XXXXXX")
+trap 'rm -rf -- "$fixture"' EXIT
+mkdir -p "$fixture/var-tmp"
+# The probe shell expands its own fixture-directory argument.
+# shellcheck disable=SC2016
+if [ "$(uname -s)" != Linux ] ||
+  ! unshare -rm -- sh -ec '
+    mount --bind "$1" /var/tmp
+    unshare -rn -- sh -ec "ip link set lo up"
+  ' probe "$fixture/var-tmp" >/dev/null 2>&1; then
+  printf '%s\n' 'SKIP browser-phase-test (mount or loopback namespace unavailable)'
+  exit 0
+fi
+
+checkout="$fixture/var-tmp/release checkout"
+normal="$fixture/normal"
+mkdir -p "$checkout/scripts" "$checkout/node_modules/.bin" "$normal/scripts" "$normal/bin"
+cp "$here/browser-phase" "$checkout/scripts/"
+cp "$here/browser-phase" "$normal/scripts/"
+touch "$fixture/var-tmp/fixture-marker"
+ln -s '/var/tmp/release checkout/node_modules/.bin' "$fixture/tool-link"
+ln -s "$normal/bin" "$fixture/var-tmp/linked-bin"
+cat >"$normal/bin/fixture-tool" <<'TOOL'
+#!/bin/sh
+set -eu
+[ "$(readlink /proc/self/ns/net)" != "$outer_net_ns" ]
+if [ "${1-}" = media ]; then
+  [ ! -e /var/tmp/fixture-marker ]
+  touch /var/tmp/test-spool
+else
+  [ -f /var/tmp/fixture-marker ]
+fi
+printf '%s\n' 'fixture tool ran'
+TOOL
+chmod +x "$normal/bin/fixture-tool"
+cp "$normal/bin/fixture-tool" "$checkout/node_modules/.bin/"
+
+unshare -rm -- sh -eu -s -- "$fixture" <<'CASES'
+fixture=$1
+mount --bind "$fixture/var-tmp" /var/tmp
+checkout='/var/tmp/release checkout'
+normal="$fixture/normal"
+outer_net_ns=$(readlink /proc/self/ns/net)
+export outer_net_ns
+export MEDALLION_TEST_BROWSER_NETNS=auto
+export TMPDIR="$fixture"
+original_path=$PATH
+failures=0
+
+check() {
+  label=$1 expected=$2
+  shift 2
+  status=0
+  output=$("$@" 2>&1) || status=$?
+  case "$status:$output" in
+    0:*"$expected"*'fixture tool ran'*) printf 'PASS %s\n' "$label" ;;
+    *)
+      printf 'FAIL %s (exit %s, expected %s)\n%s\n' "$label" "$status" "$expected" "$output" >&2
+      failures=$((failures + 1))
+      ;;
+  esac
+}
+
+cd "$checkout"
+check 'checkout under /var/tmp finds its tool' 'working directory' \
+  env PATH="$checkout/node_modules/.bin:$original_path" scripts/browser-phase fixture-tool
+check 'working directory alone under /var/tmp' 'working directory' \
+  env PATH="$normal/bin:$original_path" "$normal/scripts/browser-phase" fixture-tool
+
+cd "$normal"
+check 'wrapper in a checkout under /var/tmp' 'repo root' \
+  env PATH="$normal/bin:$original_path" "$checkout/scripts/browser-phase" fixture-tool
+check 'tool directory under /var/tmp' 'PATH entry' \
+  env PATH="$original_path:$checkout/node_modules/.bin" scripts/browser-phase fixture-tool
+check 'tool directory resolves under /var/tmp' 'PATH entry' \
+  env PATH="$original_path:../tool-link" scripts/browser-phase fixture-tool
+check 'tool path starts under /var/tmp and points outside' 'PATH entry' \
+  env PATH="$original_path:/var/tmp/linked-bin" scripts/browser-phase fixture-tool
+check 'ordinary checkout keeps its private media scratch' 'loopback namespace and private media scratch' \
+  env PATH="/var/tmp-other:$normal/bin:$original_path:" scripts/browser-phase fixture-tool media
+[ ! -e /var/tmp/test-spool ]
+[ "$failures" -eq 0 ]
+CASES

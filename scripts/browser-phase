@@ -18,29 +18,68 @@ case "${MEDALLION_TEST_BROWSER_NETNS:-auto}" in
     ;;
 esac
 
+uses_var_tmp() {
+  # Check both the path as written and the target of any symlinks.
+  # Leave /var/tmp visible if the path cannot be resolved.
+  for mode in -ms -m; do
+    resolved=$(realpath "$mode" -- "$1" 2>/dev/null) || return 0
+    case "$resolved" in
+      /var/tmp | /var/tmp/*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+media_mount_conflict() {
+  if uses_var_tmp "${PWD:-.}" || uses_var_tmp .; then
+    printf '%s\n' 'working directory'
+    return
+  fi
+  # The wrapper lives under scripts/ in the checkout.
+  if uses_var_tmp "$0"; then
+    printf '%s\n' 'repo root'
+    return
+  fi
+  path_entries=${PATH-}:
+  while [ -n "$path_entries" ]; do
+    entry=${path_entries%%:*}
+    path_entries=${path_entries#*:}
+    # Empty entries refer to the working directory, checked above.
+    if [ -n "$entry" ] && uses_var_tmp "$entry"; then
+      printf 'PATH entry %s\n' "$entry"
+      return
+    fi
+  done
+  return 1
+}
+
 if [ "$(uname -s)" = Linux ] &&
   command -v unshare >/dev/null 2>&1 &&
   command -v ip >/dev/null 2>&1 &&
   unshare -rn -- sh -ec 'ip link set lo up' >/dev/null 2>&1; then
   # WebKitGTK uses /var/tmp for native media spooling, even with TMPDIR set.
   # Give each phase a writable mount backed by the same scratch as the tests.
-  media_tmp=$(mktemp -d "${TMPDIR:-/tmp}/browser-media.XXXXXX")
-  trap 'rm -rf -- "$media_tmp"' EXIT
-  if unshare -rm -- mount --bind "$media_tmp" /var/tmp >/dev/null 2>&1; then
-    # The inner shell receives the scratch path and expands its own arguments.
-    # shellcheck disable=SC2016
-    unshare -rmn -- sh -ec '
-      media_tmp=$1
-      shift
-      mount --bind "$media_tmp" /var/tmp
-      ip link set lo up
-      printf "%s\n" "[browser-phase] loopback namespace and private media scratch" >&2
-      exec "$@"
-    ' browser-phase "$media_tmp" "$@"
-    exit
+  if conflict=$(media_mount_conflict); then
+    printf '[browser-phase] skipping private media scratch to preserve %s access through /var/tmp\n' "$conflict" >&2
+  else
+    media_tmp=$(mktemp -d "${TMPDIR:-/tmp}/browser-media.XXXXXX")
+    trap 'rm -rf -- "$media_tmp"' EXIT
+    if unshare -rm -- mount --bind "$media_tmp" /var/tmp >/dev/null 2>&1; then
+      # The inner shell receives the scratch path and expands its own arguments.
+      # shellcheck disable=SC2016
+      unshare -rmn -- sh -ec '
+        media_tmp=$1
+        shift
+        mount --bind "$media_tmp" /var/tmp
+        ip link set lo up
+        printf "%s\n" "[browser-phase] loopback namespace and private media scratch" >&2
+        exec "$@"
+      ' browser-phase "$media_tmp" "$@"
+      exit
+    fi
+    rmdir "$media_tmp"
+    trap - EXIT
   fi
-  rmdir "$media_tmp"
-  trap - EXIT
   exec unshare -rn -- sh -ec '
     ip link set lo up
     printf "%s\n" "[browser-phase] loopback namespace" >&2

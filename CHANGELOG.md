@@ -54,6 +54,7 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 - Keep the scheduled audit focused on shipped dependencies and use a shallow checkout.
 
 - Run WebKit with phase-local media scratch when the browser namespace supports bind mounts.
+  Use the loopback-only namespace when that mount would hide a checkout or tools under `/var/tmp`.
 
 ## [0.8.3] — 2026-11-17
 
