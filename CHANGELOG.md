@@ -49,6 +49,8 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 - Pin Node 24.22.3 in the development and CI toolchain.
 
+- Restrict manual Pages publishing to the default branch and grant publish permissions only to the deploy job.
+
 ## [0.8.3] — 2026-11-17
 
 ### Fixed
