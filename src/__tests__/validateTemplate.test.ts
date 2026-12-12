@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { validateTemplate, BUILTIN_COMPONENTS } from '../core/validateTemplate'
 import { BUILTIN_KEYS } from '../core/WidgetRegistry'
+import { BASEMAP_PRESET_IDS } from '../maps/basemaps'
 import type { Template } from '../types/template'
 
 describe('validateTemplate', () => {
@@ -103,44 +104,42 @@ describe('validateTemplate', () => {
     expect(issues[0]).toMatchObject({ severity: 'error', path: 'widgets[0].refresh_policy' })
   })
 
-  it('validates the normalized geo_map basemap contract', () => {
-    const valid: Template = {
-      widgets: [{
-        component: 'geo_map',
-        options: { basemap: 'openfreemap-dark' },
-        source: { inline: { features: [] } },
-      }],
+  it.each(BASEMAP_PRESET_IDS)('accepts both forms of the %s basemap', id => {
+    for (const basemap of [id, { kind: 'preset', preset: id }]) {
+      expect(validateTemplate({
+        widgets: [{
+          component: 'geo_map',
+          options: { basemap },
+          source: { inline: { features: [] } },
+        }],
+      })).toEqual([])
     }
-    expect(validateTemplate(valid)).toEqual([])
+  })
 
-    const unknown: Template = {
-      widgets: [{
-        component: 'geo_map',
-        options: { basemap: 'unknown-provider' },
-        source: { inline: { features: [] } },
-      }],
-    }
-    expect(validateTemplate(unknown)).toContainEqual({
-      path: 'widgets[0].options.basemap',
-      severity: 'error',
-      message: expect.stringContaining('unknown basemap preset'),
-    })
-
-    const ambiguous: Template = {
-      widgets: [{
-        component: 'geo_map',
-        options: {
-          basemap: 'openfreemap-dark',
-          style_url: 'https://maps.example.com/style.json',
-        },
-        source: { inline: { features: [] } },
-      }],
-    }
-    expect(validateTemplate(ambiguous)).toContainEqual({
-      path: 'widgets[0].options.basemap',
-      severity: 'error',
-      message: expect.stringContaining('mutually exclusive'),
-    })
+  it('reports the same geo_map option paths and errors', () => {
+    const options = [
+      { basemap: 'unknown-provider' },
+      { basemap: 'openfreemap-dark', style_url: 'https://maps.example.com/style.json' },
+      { style_url: ' ' },
+    ]
+    const widgets = options.map(options => ({ component: 'geo_map', options }))
+    expect(validateTemplate({ widgets })).toStrictEqual([
+      {
+        path: 'widgets[0].options.basemap',
+        severity: 'error',
+        message: `unknown basemap preset "unknown-provider"; expected one of ${BASEMAP_PRESET_IDS.join(', ')}`,
+      },
+      {
+        path: 'widgets[1].options.basemap',
+        severity: 'error',
+        message: 'geo_map options.basemap and options.style_url are mutually exclusive',
+      },
+      {
+        path: 'widgets[2].options.style_url',
+        severity: 'error',
+        message: 'geo_map options.style_url must be a non-empty string',
+      },
+    ])
   })
 
   // Drift guard. If a widget is added to WidgetRegistry but forgotten in

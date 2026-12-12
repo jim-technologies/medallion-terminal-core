@@ -221,6 +221,8 @@ export type {
   GeoFeatureCollection,
   GeoBounds,
 } from './widgets/geoShape'
+// Keep the public preset literals and resolver together. The full provider
+// contract and trusted archive bindings stay outside this package.
 export {
   BASEMAP_PRESETS,
   BASEMAP_PRESET_IDS,

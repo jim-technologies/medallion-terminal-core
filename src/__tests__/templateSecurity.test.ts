@@ -5,6 +5,7 @@ import {
   validateTemplateTrust,
   type TemplateTrustPolicy,
 } from '../core/templateSecurity'
+import { BASEMAP_PRESETS, BASEMAP_PRESET_IDS } from '../maps/basemaps'
 import type { Template } from '../types/template'
 
 const policy: TemplateTrustPolicy = {
@@ -143,35 +144,40 @@ describe('validateTemplateTrust', () => {
     })
   })
 
-  it('requires explicit opt-in for curated network basemap presets', () => {
-    const template: Template = {
-      widgets: [{
-        component: 'geo_map',
-        options: { basemap: 'openfreemap-dark' },
-        source: { inline: { features: [] } },
-      }],
+  it.each(BASEMAP_PRESET_IDS)('keeps the host trust boundary for %s', id => {
+    const { style_url } = BASEMAP_PRESETS[id]
+    for (const basemap of [id, { kind: 'preset', preset: id }]) {
+      const template: Template = {
+        widgets: [{
+          component: 'geo_map',
+          options: { basemap },
+          source: { inline: { features: [] } },
+        }],
+      }
+      const denied = id === 'analytical' ? [] : [{
+        path: 'widgets[0].options.basemap',
+        severity: 'error',
+        message: `basemap preset "${id}" is not allowed by host policy`,
+      }]
+      expect(validateTemplateTrust(template)).toStrictEqual(denied)
+      expect(validateTemplateTrust(template, {
+        allowedUrlOrigins: style_url ? [new URL(style_url).origin] : [],
+        allowedBasemapPresets: BASEMAP_PRESET_IDS.filter(other => other !== id),
+      })).toStrictEqual(denied)
+      expect(validateTemplateTrust(template, { allowedBasemapPresets: [id] })).toEqual([])
     }
-
-    expect(validateTemplateTrust(template, policy)).toContainEqual({
-      path: 'widgets[0].options.basemap',
-      severity: 'error',
-      message: 'basemap preset "openfreemap-dark" is not allowed by host policy',
-    })
-    expect(validateTemplateTrust(template, {
-      ...policy,
-      allowedBasemapPresets: ['openfreemap-dark'],
-    })).toEqual([])
   })
 
-  it('always permits the network-free basemap preset', () => {
+  it('does not extend preset opt-in to the same URL supplied as a custom style', () => {
+    const url = BASEMAP_PRESETS['openfreemap-dark'].style_url
     const template: Template = {
-      widgets: [{
-        component: 'geo_map',
-        options: { basemap: 'analytical' },
-        source: { inline: { features: [] } },
-      }],
+      widgets: [{ component: 'geo_map', options: { basemap: { kind: 'style', url } } }],
     }
-    expect(validateTemplateTrust(template, policy)).toEqual([])
+    expect(validateTemplateTrust(template, { allowedBasemapPresets: BASEMAP_PRESET_IDS })).toStrictEqual([{
+      path: 'widgets[0].options.basemap.url',
+      severity: 'error',
+      message: 'URL origin https://tiles.openfreemap.org is not allowed',
+    }])
   })
 
   it('validates custom style and raster basemap URLs', () => {
