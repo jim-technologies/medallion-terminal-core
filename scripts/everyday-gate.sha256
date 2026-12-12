@@ -18,7 +18,7 @@ e2afe13b4da3cc7298781bdbddca41f8af8b82e7ccc10844e1fe87be318444ff  ./package.json
 475c7124dce06cdd93bab6192760b34e676ad1256a1ae9cf40dbf6f8a8672976  pnpm-workspace.yaml (bytes)
 9073fe9b4c00f878f1e5597cc5dd43903c8412946f8179d8220ef16ca75142a0  scripts/browser-phase (bytes)
 26365ca2ccc91dd8caf4ddaa257779ca04de1185dfed768f1f24178de9368da5  vite.config.lib.ts (bytes)
-63c13c11d182433a593a929166eb03c2ad9d348547f40a7709d294d1cfdc7f78  vite.config.ts (bytes)
+b31f787d9f168ec219b86986a1f05892afbed4a1de847074b114797f4a072ad8  vite.config.ts (bytes)
 12d454b9a8618291925a3bf3ba7f9f6ae512b7b91c2c6a0bf8fe56f0402924b4  vitest.config.ts (bytes)
 7282df2bb3939c98aa6fcb22177b07463439ed8a59f4dae2842399aa565ba7c6  everyday-gate-floor.json (bytes)
 b0d5f696a88e9ff77ec41f22723945f37289b2c183b7bd5be33e6df931301d3a  scripts/check-everyday-gate-report (bytes)

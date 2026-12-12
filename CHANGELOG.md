@@ -8,7 +8,8 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 - Generate the six existing basemap presets from the reviewed provider registry.
   The analytical grid remains local by default. Network presets still require
-  explicit host approval for untrusted templates.
+  explicit host approval for untrusted templates. The standalone build now
+  includes MapLibre's worker so embedded analytical maps render offline.
 
 - Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
   Check both gate modes with mutation-tested release and CI plan guards.
