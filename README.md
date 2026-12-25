@@ -216,7 +216,8 @@ server's reason, request id and `Retry-After`) beside the older `error`
 string, which is deprecated and goes in 0.7.0. A Connect error body such as
 `{"code":"permission_denied","message":"payroll:read scope required"}` shows as
 "You don't have access" with the reason and request id under Details, inside
-the widget; the rest of the dashboard keeps working. Expose `X-Request-Id`
+the widget; the rest of the dashboard keeps working. Expose `Request-Id`
+(and W3C `traceparent`, plus legacy `X-Request-Id` for backward compatibility)
 through CORS (`Access-Control-Expose-Headers`) so browsers can read it.
 
 ## Untrusted Template Policy
@@ -871,14 +872,14 @@ For wiring this into a real product, in order:
 3. **Connect HTTP/JSON framing.** Streaming RPCs use envelopes: `[flags(1)][length(4 BE)][payload N]`. `flags & 0x02` = trailer (end-of-stream). Trailer body is JSON `{ metadata?, error? }`; non-null `error` surfaces to the client widget.
 
 4. **Mount `<Dashboard>`.** Pass `backendUrl` so widgets resolve `source_id`s
-   through your service. Authentication and tenant-routing headers belong to
+   through your service. Authentication and workspace-routing headers belong to
    trusted host code, never template JSON:
 
    ```tsx
    const backendHeaders = useMemo(() => ({
      Authorization: `Bearer ${accessToken}`,
-     'X-Tenant-ID': tenantId,
-   }), [accessToken, tenantId])
+     'Workspace-Id': workspaceId,
+   }), [accessToken, workspaceId])
 
    <Dashboard
      template={template}
@@ -888,8 +889,9 @@ For wiring this into a real product, in order:
    ```
 
    Product UIs also pass their transport. `createProductFetch()` from
-   `medallion-terminal-core/app` adds `x-request-id` and a W3C `traceparent`
-   to every backend call, bounds how long a call waits for the server to
+   `medallion-terminal-core/app` correlates every backend call with a request
+   id (`Request-Id`, sent as legacy `X-Request-Id` for backward compatibility)
+   and a W3C `traceparent`, bounds how long a call waits for the server to
    start responding, types network failures as `SourceError`, and reports a
    401 so the host can show `SessionExpiredState` and renew the session:
 
@@ -933,9 +935,10 @@ For wiring this into a real product, in order:
    whole call, so the product fetch adds no wait of its own to that call.
    `ensureOk(response)` turns a non-2xx response into a `SourceError` for
    plain callers. A typed error keeps the request id the transport sent even
-   when the server does not echo `x-request-id`. `Dashboard.fetch` serves the
-   same requests as `backendHeaders`; template-authored URLs keep the
-   platform `fetch`.
+   when the server does not echo `Request-Id` (or legacy `X-Request-Id`),
+   while W3C `traceparent` correlates client calls with server spans.
+   `Dashboard.fetch` serves the same requests as `backendHeaders`;
+   template-authored URLs keep the platform `fetch`.
 
    These headers cover `ListSources`, `Get`, `Stream`, `Generate`, action
    lifecycle calls, and backend-relative file operations. They are not copied
