@@ -344,7 +344,7 @@ Use in templates: `"component": "my_widget"`. The template validator accepts cus
 
 ## Dev commands (run inside `flox activate`)
 
-The `make` verbs are the grammar (`MAKEFILE-CONTRACT.md`); `make help-all`
+The `make` verbs are the grammar (`docs/MAKEFILE-CONTRACT.md`); `make help-all`
 lists every target.
 
 - `make validate` — the everyday gate: the dependency-tool check

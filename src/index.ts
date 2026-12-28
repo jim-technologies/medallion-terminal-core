@@ -202,10 +202,18 @@ export type {
 export {
   normalizeOrderBook,
   cumulativeDepth,
+  mirrorOutcomeOrderBook,
+  simulateOrderBookSweep,
 } from './widgets/orderBookShape'
 export type {
   OrderBookData,
   OrderLevelData,
+  OrderLevelVenueSlice,
+  OrderBookOutcomeSide,
+  OrderBookViewMode,
+  OrderBookPriceUnit,
+  OrderBookSweepVenueSplit,
+  OrderBookSweepResult,
   DepthPoint,
 } from './widgets/orderBookShape'
 export {
