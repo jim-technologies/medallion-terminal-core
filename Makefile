@@ -2,10 +2,10 @@ SHELL := bash
 .SHELLFLAGS := -euo pipefail -c
 .DEFAULT_GOAL := help
 
-.PHONY: help help-all fmt test validate build generate release
+.PHONY: help help-all fmt fmt-check lint test validate build generate release
 
 help: ## One-screen help (make help-all for every target)
-	@grep -hE '^(fmt|test|validate|build|generate|release):.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-12s %s\n", $$1, $$2}'
+	@grep -hE '^(fmt|fmt-check|lint|test|validate|build|generate|release):.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-12s %s\n", $$1, $$2}'
 	@echo ""
 	@echo "Everything else: make help-all; the Vite dev server is pnpm dev."
 
@@ -14,6 +14,13 @@ help-all: ## Every target with its description
 
 fmt: ## Rewrite formatting in place (buf format)
 	pnpm format
+
+fmt-check: ## Check formatting without modifying files (buf format)
+	buf format --diff --exit-code
+
+lint: ## Run offline static lint checks without Playwright downloads
+	scripts/check-dep-tools
+	pnpm lint
 
 test: export PLAYWRIGHT_SHARD := 1/1
 test: export PLAYWRIGHT_PROJECTS := all

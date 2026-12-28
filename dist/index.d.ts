@@ -87,8 +87,8 @@ export { normalizeRecordSet, applyRecordView, findRecordView, initialRecordValue
 export type { RecordSetData, RecordFieldData, RecordFieldType, RecordChoiceData, WorkRecordData, RecordViewData, RecordViewType, RecordSortData, RecordFilterData, RecordCapabilitiesData, } from './widgets/recordShapes';
 export { normalizeActionForm, initialActionValues, validateActionValues, actionParams, } from './widgets/actionFormShape';
 export type { ActionFormData, ActionField, ActionFieldType, ActionChoice, } from './widgets/actionFormShape';
-export { normalizeOrderBook, cumulativeDepth, } from './widgets/orderBookShape';
-export type { OrderBookData, OrderLevelData, DepthPoint, } from './widgets/orderBookShape';
+export { normalizeOrderBook, cumulativeDepth, mirrorOutcomeOrderBook, simulateOrderBookSweep, } from './widgets/orderBookShape';
+export type { OrderBookData, OrderLevelData, OrderLevelVenueSlice, OrderBookOutcomeSide, OrderBookViewMode, OrderBookPriceUnit, OrderBookSweepVenueSplit, OrderBookSweepResult, DepthPoint, } from './widgets/orderBookShape';
 export { normalizeGeoData, geoBounds, geoFeatureContext, geoFeatureLabel, } from './widgets/geoShape';
 export type { GeoPosition, GeoGeometry, GeoFeatureData, GeoFeatureCollection, GeoBounds, } from './widgets/geoShape';
 export { BASEMAP_PRESETS, BASEMAP_PRESET_IDS, isBasemapPresetId, normalizeBasemap, basemapNetworkUrls, basemapStyle, } from './maps/basemaps';
