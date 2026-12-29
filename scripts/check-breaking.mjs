@@ -1,4 +1,4 @@
-// Proto compatibility (part of `make validate`, per MAKEFILE-CONTRACT.md).
+// Proto compatibility (part of `make validate`).
 //
 // `buf breaking` needs a baseline that is older than the change under test.
 // Comparing against origin/main is a no-op on main after a push — HEAD is

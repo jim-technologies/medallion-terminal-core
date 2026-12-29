@@ -1,1 +1,0 @@
-# tracked file, or directory ending in /<TAB>reason<TAB>review-by: YYYY-MM-DD   (tab-separated; scripts/check-dep-tools rejects any other line and fails once the date passes)

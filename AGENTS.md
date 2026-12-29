@@ -344,14 +344,11 @@ Use in templates: `"component": "my_widget"`. The template validator accepts cus
 
 ## Dev commands (run inside `flox activate`)
 
-The `make` verbs are the grammar (`docs/MAKEFILE-CONTRACT.md`); `make help-all`
+The `make` verbs are the primary command surface; `make help-all`
 lists every target.
 
-- `make validate` — the everyday gate: the dependency-tool check
-  (`scripts/check-dep-tools`, exceptions in `scripts/dep-tools-allow.tsv`) +
-  frozen-lockfile install + pinned
-  Chromium + public-surface guard (`scripts/public-surface-check`, exceptions
-  in `.public-surface-allow`) + `VERSION` parity + lint + all test suites +
+- `make validate` — the everyday gate: frozen-lockfile install + pinned
+  Chromium + `VERSION` parity + lint + all test suites +
   builds + artifact checks
 - `make validate-full` — the same gate with Firefox and WebKit, required for releases.
   CI schedules the full gate across parallel checks,

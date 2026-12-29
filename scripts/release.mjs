@@ -1,10 +1,10 @@
-// `make release` (per MAKEFILE-CONTRACT.md): publish from a maintainer's
+// `make release`: publish from a maintainer's
 // machine only; CI never publishes. Distribution is Git-only — consumers pin
 // `github:jim-technologies/medallion-terminal-core#<sha>` where the sha is a
 // vX.Y.Z tag's commit, and dist/ and src/gen are committed so no build runs
 // on install — so publishing is creating and pushing the annotated tag.
 // Nothing goes to a package registry. The guards are the ones every public
-// repository runs (MAKEFILE-CONTRACT.md, `make release`): a clean tree, HEAD
+// repository runs for `make release`: a clean tree, HEAD
 // contained in origin/main, VERSION equal to the changelog's first release
 // heading, and tag vVERSION absent. Any failed guard exits 1 with nothing
 // tagged; otherwise the annotated tag is created and pushed, and it exits 0.

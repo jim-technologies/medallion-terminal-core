@@ -1,4 +1,4 @@
-// Version parity (part of `make validate`, per MAKEFILE-CONTRACT.md).
+// Version parity (part of `make validate`).
 //
 // One VERSION file at the repo root is the release version. This repo ships
 // one package, distributed from Git tags, so parity means:

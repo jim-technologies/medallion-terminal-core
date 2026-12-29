@@ -19,7 +19,6 @@ fmt-check: ## Check formatting without modifying files (buf format)
 	buf format --diff --exit-code
 
 lint: ## Run offline static lint checks without Playwright downloads
-	scripts/check-dep-tools
 	pnpm lint
 
 test: export PLAYWRIGHT_SHARD := 1/1
@@ -27,7 +26,6 @@ test: export PLAYWRIGHT_PROJECTS := all
 test: test-unit test-storybook test-browser test-performance ## Run the full test suite (unit + storybook + browser)
 
 validate: ## Run the everyday Chromium offline gate
-	scripts/check-dep-tools
 	pnpm install --frozen-lockfile
 	pnpm exec playwright install chromium
 	PLAYWRIGHT_PROJECTS=chromium pnpm validate

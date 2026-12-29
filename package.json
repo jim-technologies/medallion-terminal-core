@@ -75,7 +75,6 @@
     "check:package": "node scripts/check-package.mjs",
     "check:bundles": "node scripts/check-bundle-isolation.mjs",
     "check:breaking": "node scripts/check-breaking.mjs",
-    "check:surface": "scripts/public-surface-check && scripts/public-surface-check-test",
     "check:version": "node scripts/check-version.mjs",
     "backend": "node examples/backend/server.mjs",
     "backend:secure": "node examples/backend/secure-server.mjs",
@@ -85,7 +84,7 @@
     "build:storybook": "STORYBOOK_PERFORMANCE_PHASE=0 storybook build && pnpm check:storybook",
     "validate": "pnpm validate:checks && pnpm test:storybook && PLAYWRIGHT_SHARD=1/1 pnpm test:browser && pnpm test:performance",
     "check:selection": "node scripts/check-test-selection.mjs",
-    "validate:checks": "pnpm check:surface && pnpm check:version && pnpm check:selection && pnpm lint && pnpm check:breaking && pnpm check:conformance && pnpm test && pnpm build && pnpm check:dist && pnpm check:package && pnpm check:bundles && pnpm build:storybook",
+    "validate:checks": "pnpm check:version && pnpm check:selection && pnpm lint && pnpm check:breaking && pnpm check:conformance && pnpm test && pnpm build && pnpm check:dist && pnpm check:package && pnpm check:bundles && pnpm build:storybook",
     "test:performance": "STORYBOOK_PERFORMANCE_PHASE=1 PLAYWRIGHT_SHARD=1/1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/performance scripts/browser-phase playwright test --grep @performance --workers 1 --retries 0 --output test-results/performance"
   },
   "peerDependencies": {

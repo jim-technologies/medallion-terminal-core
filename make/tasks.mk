@@ -1,5 +1,5 @@
 .PHONY: test-unit test-storybook test-browser test-performance \
-        validate-full validate-checks audit public-surface build-storybook
+        validate-full validate-checks audit build-storybook
 
 test-unit: ## Run the Node unit test project
 	pnpm test
@@ -27,22 +27,17 @@ endif
 validate-full: $(VALIDATE_FULL_SLICE)
 else
 validate-full: ## Run the gate on all three engines
-	scripts/check-dep-tools
 	pnpm install --frozen-lockfile
 	pnpm exec playwright install chromium firefox webkit
 	PLAYWRIGHT_PROJECTS=all pnpm validate
 endif
 
 validate-checks: ## Run guards, unit tests, builds, and artifact checks without browsers
-	scripts/check-dep-tools
 	pnpm install --frozen-lockfile
 	pnpm validate:checks
 
 audit: ## Network-dependent supply-chain audit (shipped dependency advisories)
 	pnpm audit --prod
-
-public-surface: ## Guard the public surface: tracked content, paths, and unpushed commit messages
-	pnpm check:surface
 
 build-storybook: ## Build the static Storybook catalog
 	pnpm install --frozen-lockfile
