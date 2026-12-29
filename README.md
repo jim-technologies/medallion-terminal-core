@@ -993,12 +993,19 @@ For wiring this into a real product, in order:
 
 ## Production verification
 
-Both gates install dependencies with a frozen lockfile and use Playwright's
-pinned browser builds. Releases require the full gate.
+All development and verification toolchains (Node 24.22.3, pnpm 12.9.0,
+Buf 1.75.0, React 19.3, TypeScript 7.0) are pinned in
+[`.flox/env/manifest.toml`](.flox/env/manifest.toml). Both validation gates
+install dependencies with a frozen lockfile and use Playwright's pinned browser
+builds. Releases require the full gate.
 
 ```bash
-make validate        # everyday checks with Chromium
-make validate-full   # the same checks with Chromium, Firefox and WebKit
+flox activate -- make fmt            # format protobuf schemas
+flox activate -- make lint           # offline static lint (tsc, style tokens, buf, workflows)
+flox activate -- make test           # full unit, Storybook, browser, and performance suites
+flox activate -- make build          # standalone app and library bundles
+flox activate -- make validate       # everyday checks with Chromium
+flox activate -- make validate-full  # the same checks with Chromium, Firefox and WebKit
 ```
 
 CI schedules the same gate across independent checks, Storybook, eight behavior
