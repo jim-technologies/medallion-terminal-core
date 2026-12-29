@@ -63,29 +63,119 @@ const RASTER: Record<string, RasterKind> = {
 }
 const VIDEO = new Set(['mp4', 'm4v', 'webm', 'mov'])
 const AUDIO = new Set(['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'opus', 'flac'])
-const TEXT = new Set(['txt', 'log', 'text', 'env', 'gitignore'])
+const TEXT = new Set([
+  'txt', 'log', 'text', 'sum', 'lock', 'mod', 'work',
+  'bazelversion', 'nvmrc', 'python-version', 'node-version', 'tool-versions',
+  'browserslistrc', 'mailmap',
+])
 const MARKDOWN = new Set(['md', 'markdown'])
+
+/** Exact lowercase basenames shown as code. */
+const BASENAME_LANGUAGES: Record<string, string> = {
+  build: 'Starlark',
+  workspace: 'Starlark',
+  gnumakefile: 'Makefile',
+  justfile: 'Just',
+  procfile: 'Procfile',
+  vagrantfile: 'Ruby',
+  gemfile: 'Ruby',
+  rakefile: 'Ruby',
+  brewfile: 'Ruby',
+  'cmakelists.txt': 'CMake',
+  'go.mod': 'Go',
+  'go.work': 'Go',
+  'cargo.lock': 'TOML',
+  'uv.lock': 'TOML',
+  'buf.lock': 'YAML',
+  'flake.lock': 'JSON',
+  '.bashrc': 'Shell',
+  '.zshrc': 'Shell',
+  '.profile': 'Shell',
+  '.envrc': 'Shell',
+}
+
+/** Exact lowercase extensionless basenames shown as plain text. */
+const BASENAME_TEXT = new Set([
+  'license', 'notice', 'authors', 'codeowners', 'changelog', 'readme', 'copying', 'owners', 'version',
+])
+
+/** Extensions known to hold binary data; never probed as UTF-8 text fallback. */
+const BINARY_EXTENSIONS = new Set(
+  'zip tar gz tgz zst bz2 xz 7z rar wasm parquet binpb age gpg sqlite sqlite3 db exe dll so dylib bin jar war class pyc pyo o a obj lib ttf otf woff woff2 eot ico icns dmg iso img deb rpm msi pkg apk mkv heic heif avi doc docx xls xlsx ppt pptx avro orc arrow onnx safetensors gguf h5 p12 pfx der'
+    .split(' '),
+)
 
 /** Source files shown as code, with the language named in the view. */
 const CODE_LANGUAGES: Record<string, string> = {
   ts: 'TypeScript', tsx: 'TypeScript', mts: 'TypeScript', cts: 'TypeScript',
   js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript',
-  py: 'Python', go: 'Go', rs: 'Rust', java: 'Java', kt: 'Kotlin', scala: 'Scala',
-  c: 'C', h: 'C', cc: 'C++', cpp: 'C++', hpp: 'C++', cs: 'C#', swift: 'Swift',
-  rb: 'Ruby', php: 'PHP', lua: 'Lua', r: 'R', sh: 'Shell', bash: 'Shell', zsh: 'Shell',
+  py: 'Python', pyi: 'Python', go: 'Go', rs: 'Rust', java: 'Java', kt: 'Kotlin', kts: 'Kotlin', scala: 'Scala',
+  c: 'C', h: 'C', cc: 'C++', cpp: 'C++', cxx: 'C++', hpp: 'C++', hh: 'C++', cs: 'C#', swift: 'Swift',
+  rb: 'Ruby', php: 'PHP', lua: 'Lua', r: 'R', sh: 'Shell', bash: 'Shell', zsh: 'Shell', fish: 'Shell',
+  ps1: 'PowerShell', bat: 'Batch', cmd: 'Batch',
   sql: 'SQL', proto: 'Protocol Buffers', graphql: 'GraphQL', gql: 'GraphQL',
-  yaml: 'YAML', yml: 'YAML', toml: 'TOML', ini: 'INI', cfg: 'INI', conf: 'Config',
-  xml: 'XML', svg: 'SVG', html: 'HTML', htm: 'HTML', css: 'CSS', scss: 'SCSS',
-  tf: 'Terraform', hcl: 'HCL', ndjson: 'NDJSON', jsonl: 'NDJSON',
-  dockerfile: 'Dockerfile', makefile: 'Makefile',
+  yaml: 'YAML', yml: 'YAML', yamllint: 'YAML',
+  toml: 'TOML', ini: 'INI', cfg: 'INI', flake8: 'INI', editorconfig: 'INI', gitmodules: 'INI', npmrc: 'INI',
+  conf: 'Config', properties: 'Properties',
+  env: 'Dotenv', dotenv: 'Dotenv',
+  xml: 'XML', plist: 'XML', svg: 'SVG', html: 'HTML', htm: 'HTML', css: 'CSS', scss: 'SCSS', sass: 'Sass', less: 'LESS',
+  tf: 'Terraform', tfvars: 'Terraform', hcl: 'HCL',
+  jsonc: 'JSON', json5: 'JSON', prettierrc: 'JSON', eslintrc: 'JSON', babelrc: 'JSON', stylelintrc: 'JSON',
+  ndjson: 'NDJSON', jsonl: 'NDJSON',
+  bzl: 'Starlark', bazel: 'Starlark', bzlmod: 'Starlark', star: 'Starlark',
+  bazelrc: 'Bazel',
+  bazelignore: 'Ignore', gitignore: 'Ignore', dockerignore: 'Ignore',
+  prettierignore: 'Ignore', eslintignore: 'Ignore', helmignore: 'Ignore', npmignore: 'Ignore',
+  gitattributes: 'Git',
+  dockerfile: 'Dockerfile', containerfile: 'Dockerfile',
+  makefile: 'Makefile', mk: 'Makefile', gradle: 'Groovy', cmake: 'CMake',
+  just: 'Just', nix: 'Nix', diff: 'Diff', patch: 'Diff',
+  mdx: 'Markdown', rst: 'reStructuredText', adoc: 'AsciiDoc', tex: 'LaTeX',
+  zig: 'Zig', ex: 'Elixir', exs: 'Elixir', erl: 'Erlang', hs: 'Haskell', ml: 'OCaml',
+  dart: 'Dart', vue: 'Vue', svelte: 'Svelte', astro: 'Astro',
+  cue: 'CUE', rego: 'Rego',
 }
 
-/** The extension (lower case) or, for names like `Dockerfile`, the name. */
+const hasOwn = (record: Record<string, unknown>, key: string) =>
+  Object.prototype.hasOwnProperty.call(record, key)
+
+/** The extension (lower case), dotfile name without its leading dot, or basename. */
 export function extensionOf(name: string): string {
   const base = name.split('/').pop()?.toLowerCase() ?? ''
   const dot = base.lastIndexOf('.')
-  if (dot <= 0) return base
+  if (dot < 0) return base
   return base.slice(dot + 1)
+}
+
+/** True when `name` has a file extension known to be a binary format. */
+export function isKnownBinaryExtension(name: string): boolean {
+  const base = name.split('/').pop()?.toLowerCase() ?? ''
+  const dot = base.lastIndexOf('.')
+  return dot > 0 && BINARY_EXTENSIONS.has(base.slice(dot + 1))
+}
+
+/**
+ * GitHub-style UTF-8 text sniff: rejects NUL bytes, invalid UTF-8 sequences
+ * (tolerating a cut trailing sequence when `truncated` is true), and buffers
+ * with a high share of non-whitespace control bytes.
+ */
+export function isProbablyUtf8Text(bytes: Uint8Array, truncated = false): boolean {
+  if (bytes.length === 0) return true
+  let control = 0
+  for (let index = 0; index < bytes.length; index += 1) {
+    const byte = bytes[index]!
+    if (byte === 0) return false
+    if ((byte < 0x20 && byte !== 0x08 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0c && byte !== 0x0d) || byte === 0x7f) {
+      control += 1
+    }
+  }
+  if (control / bytes.length > 0.05) return false
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: truncated })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** What a file previews as, and its code language when it is source. */
@@ -102,19 +192,33 @@ export interface PreviewPlan {
  * shown as source, never rendered.
  */
 export function planPreview(name: string, contentType?: string): PreviewPlan {
-  const ext = extensionOf(name)
-  const hasExtension = name.split('/').pop()?.includes('.') ?? false
-  if (Object.prototype.hasOwnProperty.call(RASTER, ext)) return { kind: 'image', raster: RASTER[ext] }
-  if (ext === 'pdf') return { kind: 'pdf' }
-  if (VIDEO.has(ext)) return { kind: 'video' }
-  if (AUDIO.has(ext)) return { kind: 'audio' }
-  if (ext === 'csv') return { kind: 'csv' }
-  if (ext === 'tsv') return { kind: 'tsv' }
-  if (ext === 'json') return { kind: 'json', language: 'JSON' }
-  if (MARKDOWN.has(ext)) return { kind: 'markdown' }
-  if (Object.prototype.hasOwnProperty.call(CODE_LANGUAGES, ext)) return { kind: 'code', language: CODE_LANGUAGES[ext] }
+  const base = name.split('/').pop()?.toLowerCase() ?? ''
+  const dot = base.lastIndexOf('.')
+  const ext = dot < 0 ? base : base.slice(dot + 1)
+  if (dot > 0) {
+    if (hasOwn(RASTER, ext)) return { kind: 'image', raster: RASTER[ext] }
+    if (ext === 'pdf') return { kind: 'pdf' }
+    if (VIDEO.has(ext)) return { kind: 'video' }
+    if (AUDIO.has(ext)) return { kind: 'audio' }
+    if (ext === 'csv') return { kind: 'csv' }
+    if (ext === 'tsv') return { kind: 'tsv' }
+    if (ext === 'json') return { kind: 'json', language: 'JSON' }
+    if (MARKDOWN.has(ext)) return { kind: 'markdown' }
+  }
+  if (hasOwn(BASENAME_LANGUAGES, base)) return { kind: 'code', language: BASENAME_LANGUAGES[base] }
+  if (BASENAME_TEXT.has(base)) return { kind: 'text' }
+  if (hasOwn(CODE_LANGUAGES, ext)) return { kind: 'code', language: CODE_LANGUAGES[ext] }
   if (TEXT.has(ext)) return { kind: 'text' }
-  if (hasExtension || !contentType) return { kind: 'unsupported' }
+  if (!isKnownBinaryExtension(base)) {
+    if (base.startsWith('.env.')) return { kind: 'code', language: 'Dotenv' }
+    if (base.startsWith('.bazelrc.')) return { kind: 'code', language: 'Bazel' }
+    if (base.startsWith('.yamllint.')) return { kind: 'code', language: 'YAML' }
+    if (base.startsWith('.prettierrc.') || base.startsWith('.eslintrc.')) return { kind: 'code', language: 'JSON' }
+    if (base.startsWith('dockerfile.') || base.startsWith('containerfile.')) return { kind: 'code', language: 'Dockerfile' }
+    if (base.startsWith('makefile.')) return { kind: 'code', language: 'Makefile' }
+    if (base.startsWith('license.') || base.startsWith('license-')) return { kind: 'text' }
+  }
+  if (base.includes('.') || !contentType) return { kind: 'unsupported' }
   const type = contentType.split(';')[0]!.trim().toLowerCase()
   if (type === 'image/png') return { kind: 'image', raster: 'png' }
   if (type === 'image/jpeg') return { kind: 'image', raster: 'jpeg' }

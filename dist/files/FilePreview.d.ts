@@ -27,6 +27,12 @@ export interface FilePreviewProps {
     height?: number | string;
     /** Link and image resolvers for Markdown files (`renderMarkdown`). */
     markdown?: MarkdownOptions;
+    /**
+     * When true, files whose names are not recognised by `planPreview` (and do
+     * not carry a known binary extension) perform a bounded Range read and render
+     * as plain text in `CodeView` if their bytes are valid UTF-8 text.
+     */
+    allowTextFallback?: boolean;
     className?: string;
 }
 /**

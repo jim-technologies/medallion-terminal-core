@@ -8,6 +8,7 @@ export {
   DEFAULT_PREVIEW_LIMITS,
   hasPdfSignature,
   hasRasterSignature,
+  isProbablyUtf8Text,
   parseDelimited,
   planPreview,
   readBounded,

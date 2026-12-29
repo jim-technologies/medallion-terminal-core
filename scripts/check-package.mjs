@@ -192,6 +192,7 @@ for (const [entry, module, names] of [
       'FilePreview',
       'CodeView',
       'planPreview',
+      'isProbablyUtf8Text',
       'ObjectPage',
     ],
   ],

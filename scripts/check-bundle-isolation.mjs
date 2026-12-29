@@ -50,7 +50,9 @@ const checks = [
     // AVIF policy and the localized, lazy file-preview loading shell add
     // about 0.3 KiB. Fetching and native playback stay behind that boundary.
     // Pointer ownership, cancellation and unmount cleanup add about 64 bytes.
-    maxStaticGzipBytes: 48 * 1024 + 64,
+    // Developer dotfiles, build/lockfile policy, binary extension guard and
+    // `isProbablyUtf8Text` add about 1.12 KiB.
+    maxStaticGzipBytes: 49.25 * 1024,
     requireDynamicImport: false,
   },
   {

@@ -27,8 +27,16 @@ export interface PreviewLimits {
     cellCharacters: number;
 }
 export declare const DEFAULT_PREVIEW_LIMITS: PreviewLimits;
-/** The extension (lower case) or, for names like `Dockerfile`, the name. */
+/** The extension (lower case), dotfile name without its leading dot, or basename. */
 export declare function extensionOf(name: string): string;
+/** True when `name` has a file extension known to be a binary format. */
+export declare function isKnownBinaryExtension(name: string): boolean;
+/**
+ * GitHub-style UTF-8 text sniff: rejects NUL bytes, invalid UTF-8 sequences
+ * (tolerating a cut trailing sequence when `truncated` is true), and buffers
+ * with a high share of non-whitespace control bytes.
+ */
+export declare function isProbablyUtf8Text(bytes: Uint8Array, truncated?: boolean): boolean;
 /** What a file previews as, and its code language when it is source. */
 export interface PreviewPlan {
     kind: FilePreviewKind;

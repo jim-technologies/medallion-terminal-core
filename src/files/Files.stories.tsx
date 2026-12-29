@@ -180,3 +180,51 @@ export const CodeViewControls: Story = {
     await waitFor(() => expect(code).not.toHaveAttribute('data-wrap'))
   },
 }
+
+const fallbackRequested: string[] = []
+const fallbackDownloaded = fn()
+
+const trackedFallbackFetch: typeof globalThis.fetch = async (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  const parsed = new URL(url, 'http://files.local')
+  fallbackRequested.push(`${parsed.pathname}${parsed.search}`)
+  return fakeFileFetch(input, init)
+}
+
+export const DotfilesAndTextFallback: Story = {
+  name: 'Dotfiles and UTF-8 text fallback',
+  render: () => {
+    fallbackRequested.length = 0
+    return (
+      <div className="grid gap-4 md:grid-cols-2">
+        <FilePreview file={{ name: '.bazelignore', url: '/files/.bazelignore' }} fetch={trackedFallbackFetch} height={140} />
+        <FilePreview file={{ name: 'BUILD.bazel', url: '/files/BUILD.bazel' }} fetch={trackedFallbackFetch} height={140} />
+        <FilePreview file={{ name: '.customrc', url: '/files/.customrc' }} fetch={trackedFallbackFetch} allowTextFallback height={140} />
+        <FilePreview file={{ name: '.customrc', url: '/files/.customrc?conservative=1' }} fetch={trackedFallbackFetch} height={140} />
+        <FilePreview file={{ name: 'html.unknown', url: '/files/html.unknown' }} fetch={trackedFallbackFetch} allowTextFallback height={140} />
+        <FilePreview file={{ name: '.gitkeep', url: '/files/.gitkeep' }} fetch={trackedFallbackFetch} allowTextFallback height={140} />
+        <FilePreview file={{ name: 'payload.dat', url: '/files/payload.dat' }} fetch={trackedFallbackFetch} allowTextFallback onDownload={() => fallbackDownloaded('payload.dat')} height={140} />
+        <FilePreview file={{ name: 'archive.zip', url: '/files/archive.zip' }} fetch={trackedFallbackFetch} allowTextFallback height={140} />
+        <FilePreview file={{ name: 'dataset.parquet', url: '/files/dataset.parquet' }} fetch={trackedFallbackFetch} allowTextFallback height={140} />
+        <FilePreview file={{ name: 'descriptor.binpb', url: '/files/descriptor.binpb' }} fetch={trackedFallbackFetch} allowTextFallback height={140} />
+      </div>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByLabelText('.bazelignore')).toHaveTextContent('node_modules')
+    await expect(await canvas.findByLabelText('BUILD.bazel')).toHaveTextContent('js_library(name = "toolkit")')
+    await expect(canvas.getByText('Starlark')).toBeVisible()
+    await expect(await canvas.findByLabelText('.customrc')).toHaveTextContent('café UTF-8 dotfile')
+    await expect(await canvas.findByLabelText('html.unknown')).toHaveTextContent('<script>window.__previewExecuted = true</script>')
+    await expect(canvasElement.querySelector('script')).toBeNull()
+    await expect(await canvas.findByLabelText('.gitkeep')).toBeVisible()
+    await waitFor(() => expect(canvas.getAllByText('No preview for this file type')).toHaveLength(5))
+    await userEvent.click(canvas.getByRole('button', { name: 'Download' }))
+    await expect(fallbackDownloaded).toHaveBeenCalledWith('payload.dat')
+    expect(fallbackRequested).not.toContain('/files/.customrc?conservative=1')
+    expect(fallbackRequested).not.toContain('/files/archive.zip')
+    expect(fallbackRequested).not.toContain('/files/dataset.parquet')
+    expect(fallbackRequested).not.toContain('/files/descriptor.binpb')
+  },
+}

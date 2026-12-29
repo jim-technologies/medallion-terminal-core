@@ -70,6 +70,12 @@ const FILES: Record<string, Uint8Array> = {
   '/files/customers.tsx': encoder.encode(TYPESCRIPT),
   '/files/config.json': encoder.encode('{"horizon_days":90,"regions":["North America","EU-Central"],"approved":true}'),
   '/files/server.log': encoder.encode(Array.from({ length: 4_000 }, (_, index) => `2026-09-25T15:${String(index % 60).padStart(2, '0')}:00Z INFO request ${index} served in ${index % 97} ms`).join('\n')),
+  '/files/.bazelignore': encoder.encode('# Generated outputs\nnode_modules\ndist\n'),
+  '/files/BUILD.bazel': encoder.encode('load("@rules_js//js:defs.bzl", "js_library")\n\njs_library(name = "toolkit")\n'),
+  '/files/.customrc': encoder.encode('mode = strict\n# café UTF-8 dotfile\n'),
+  '/files/html.unknown': encoder.encode('<script>window.__previewExecuted = true</script>\n<p>plain text only</p>\n'),
+  '/files/payload.dat': Uint8Array.from([0x7f, 0x45, 0x4c, 0x46, 0x00, 0x02, 0x01, 0x01]),
+  '/files/.gitkeep': new Uint8Array(0),
 }
 
 /** A `fetch` over the in-memory files. */
@@ -83,6 +89,12 @@ export const fakeFileFetch: typeof globalThis.fetch = async (input, init) => {
   if (match) {
     const start = Number(match[1])
     const end = Math.min(bytes.length - 1, Number(match[2]))
+    if (start > end) {
+      return new Response(null, {
+        status: 416,
+        headers: { 'content-range': `bytes */${bytes.length}` },
+      })
+    }
     return new Response(bytes.slice(start, end + 1), {
       status: 206,
       headers: { 'content-range': `bytes ${start}-${end}/${bytes.length}` },

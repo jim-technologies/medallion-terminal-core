@@ -264,7 +264,10 @@ Popover and menu document listeners exist only while their layer is open.
   and PDFs under 50 MB use a bounded blob; larger files use their original
   URL after a 16-byte signature probe and a safe response content type.
   Audio and video play natively after a browser capability check; HTML,
-  SVG and XML show as source; anything else offers `onDownload`. Pass the
+  SVG and XML show as source; anything else offers `onDownload`. Set
+  `allowTextFallback` for repository or code viewers to perform a bounded
+  Range read on unrecognised non-binary files and render them in `CodeView`
+  when `isProbablyUtf8Text` confirms valid UTF-8 text. Pass the
   product's `fetch` (for example a `createProductFetch`) so reads carry
   request ids and typed errors. The file's bytes stay on the origin that
   serves `url`. `markdown={{ resolveHref, resolveImage }}` rewrites

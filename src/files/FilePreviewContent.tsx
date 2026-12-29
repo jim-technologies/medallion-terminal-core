@@ -18,6 +18,8 @@ import {
   decodeText,
   hasPdfSignature,
   hasRasterSignature,
+  isKnownBinaryExtension,
+  isProbablyUtf8Text,
   parseDelimited,
   planPreview,
   readBounded,
@@ -52,7 +54,7 @@ interface TableRow {
   cells: string[]
 }
 
-export function FilePreviewContent({ file, fetch: transport, session, limits: overrides, onDownload, height = 480, markdown, className }: FilePreviewProps) {
+export function FilePreviewContent({ file, fetch: transport, session, limits: overrides, onDownload, height = 480, markdown, allowTextFallback = false, className }: FilePreviewProps) {
   const t = useMessage()
   const { locale } = useLocale()
   const limits = useMemo(() => ({ ...DEFAULT_PREVIEW_LIMITS, ...overrides }), [overrides])
@@ -64,9 +66,29 @@ export function FilePreviewContent({ file, fetch: transport, session, limits: ov
     let objectUrl: string | undefined
     const run = async (): Promise<Loaded> => {
       const read = transport ?? globalThis.fetch
+      const readBoundedRange = async (limit: number) => {
+        const response = await read(file.url, {
+          headers: { Range: `bytes=0-${limit - 1}` },
+          signal: controller.signal,
+        })
+        if (response.status === 416 && contentRangeTotal(response.headers.get('content-range')) === 0) {
+          return { bytes: new Uint8Array(0), truncated: false, total: 0 }
+        }
+        if (!response.ok) throw response
+        const total = contentRangeTotal(response.headers.get('content-range')) ?? file.sizeBytes
+        const { bytes, truncated: cut } = await readBounded(response, limit)
+        const truncated = cut || (total !== undefined && total > bytes.length)
+        return { bytes, truncated, total }
+      }
       switch (plan.kind) {
-        case 'unsupported':
-          return { state: 'unsupported' }
+        case 'unsupported': {
+          if (!allowTextFallback || isKnownBinaryExtension(file.name)) {
+            return { state: 'unsupported' }
+          }
+          const { bytes, truncated, total } = await readBoundedRange(limits.textBytes)
+          if (!isProbablyUtf8Text(bytes, truncated)) return { state: 'unsupported' }
+          return { state: 'text', text: decodeText(bytes, truncated), truncated, total }
+        }
         case 'video':
         case 'audio':
           return { state: 'media' }
@@ -104,14 +126,7 @@ export function FilePreviewContent({ file, fetch: transport, session, limits: ov
         default: {
           const delimited = plan.kind === 'csv' || plan.kind === 'tsv'
           const limit = delimited ? limits.delimitedBytes : limits.textBytes
-          const response = await read(file.url, {
-            headers: { Range: `bytes=0-${limit - 1}` },
-            signal: controller.signal,
-          })
-          if (!response.ok) throw response
-          const total = contentRangeTotal(response.headers.get('content-range')) ?? file.sizeBytes
-          const { bytes, truncated: cut } = await readBounded(response, limit)
-          const truncated = cut || (total !== undefined && total > bytes.length)
+          const { bytes, truncated, total } = await readBoundedRange(limit)
           const text = decodeText(bytes, truncated)
           if (delimited) {
             try {
@@ -153,7 +168,7 @@ export function FilePreviewContent({ file, fetch: transport, session, limits: ov
       controller.abort()
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [file.url, file.name, file.sizeBytes, plan, limits, transport])
+  }, [file.url, file.name, file.sizeBytes, plan, limits, transport, allowTextFallback])
 
   const download = onDownload && (
     <Button startIcon={<Icon name="download" />} onClick={onDownload}>{t('preview.download')}</Button>
@@ -242,7 +257,7 @@ export function FilePreviewContent({ file, fetch: transport, session, limits: ov
       break
   }
   return (
-    <div className={cx('mtc-file-preview', className)} data-kind={plan.kind} data-state={loaded.state}>
+    <div className={cx('mtc-file-preview', className)} data-kind={plan.kind === 'unsupported' && loaded.state === 'text' ? 'text' : plan.kind} data-state={loaded.state}>
       {body}
     </div>
   )
