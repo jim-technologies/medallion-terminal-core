@@ -6,6 +6,11 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 ### Changed
 
+- Generate the six existing basemap presets from the reviewed provider registry.
+  The analytical grid remains local by default. Network presets still require
+  explicit host approval for untrusted templates. The standalone build now
+  includes MapLibre's worker so embedded analytical maps render offline.
+
 - Run Chromium in the everyday gate and all three browser engines in the local full and release gates.
   Check both gate modes with mutation-tested release and CI plan guards.
   Check full Playwright reachability and release order, and pin CI and its slice plans.
@@ -44,6 +49,21 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 - pnpm's global virtual store was trialled and is not enabled: under it,
   `tsc --noEmit` fails on `src/widgets/Timeseries.tsx` (TS2322, TS7006),
   while the same tree passes without it.
+
+- Rebuild the committed library with DOMPurify 3.5.1 and update the ws, glob, and minimatch pins.
+
+- Pin Node 24.22.3 in the development and CI toolchain.
+
+- Restrict manual Pages publishing to the default branch and grant publish permissions only to the deploy job.
+
+- Keep the scheduled audit focused on shipped dependencies and use a shallow checkout.
+
+- Give browser phases private temporary and XDG directories. Redirect headless
+  WebKit's media spool and give headed WebKitGTK a private `/var/tmp` that
+  preserves existing entries and receives relative creates from a `/var/tmp`
+  working directory. Give commands foreground terminal access and
+  propagate cancellation to their process groups. Reclaim abandoned scratch
+  using file locks across PID namespaces.
 
 ## [0.8.3] — 2026-11-17
 

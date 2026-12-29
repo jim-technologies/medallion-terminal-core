@@ -1,4 +1,5 @@
 import type { StyleSpecification } from 'maplibre-gl'
+import { registry } from './registry.generated'
 
 export interface BasemapPresetDefinition {
   id: string
@@ -11,70 +12,9 @@ export interface BasemapPresetDefinition {
   self_hostable: boolean
 }
 
-// Curated, no-key public styles with a self-hosting path. These are opt-in:
-// the default stays network-free, and untrusted Dashboard templates must
-// explicitly allow the corresponding preset in TemplateTrustPolicy.
-export const BASEMAP_PRESETS = {
-  analytical: {
-    id: 'analytical',
-    label: 'Analytical grid',
-    provider: 'Built-in',
-    description: 'Network-free coordinate grid for private operational overlays.',
-    style_url: null,
-    network: false,
-    self_hostable: true,
-  },
-  'openfreemap-dark': {
-    id: 'openfreemap-dark',
-    label: 'OpenFreeMap Dark',
-    provider: 'OpenFreeMap',
-    description: 'Dark general-purpose OpenStreetMap basemap.',
-    style_url: 'https://tiles.openfreemap.org/styles/dark',
-    network: true,
-    documentation_url: 'https://openfreemap.org/quick_start/',
-    self_hostable: true,
-  },
-  'openfreemap-liberty': {
-    id: 'openfreemap-liberty',
-    label: 'OpenFreeMap Liberty',
-    provider: 'OpenFreeMap',
-    description: 'Balanced general-purpose OpenStreetMap basemap.',
-    style_url: 'https://tiles.openfreemap.org/styles/liberty',
-    network: true,
-    documentation_url: 'https://openfreemap.org/quick_start/',
-    self_hostable: true,
-  },
-  'openfreemap-positron': {
-    id: 'openfreemap-positron',
-    label: 'OpenFreeMap Positron',
-    provider: 'OpenFreeMap',
-    description: 'Low-contrast light basemap for data-heavy overlays.',
-    style_url: 'https://tiles.openfreemap.org/styles/positron',
-    network: true,
-    documentation_url: 'https://openfreemap.org/quick_start/',
-    self_hostable: true,
-  },
-  'versatiles-eclipse': {
-    id: 'versatiles-eclipse',
-    label: 'VersaTiles Eclipse',
-    provider: 'VersaTiles',
-    description: 'Dark OpenStreetMap basemap from the VersaTiles public stack.',
-    style_url: 'https://tiles.versatiles.org/assets/styles/eclipse/style.json',
-    network: true,
-    documentation_url: 'https://docs.versatiles.org/guides/use_tiles_versatiles_org',
-    self_hostable: true,
-  },
-  'versatiles-graybeard': {
-    id: 'versatiles-graybeard',
-    label: 'VersaTiles Graybeard',
-    provider: 'VersaTiles',
-    description: 'Neutral grayscale OpenStreetMap basemap for dense overlays.',
-    style_url: 'https://tiles.versatiles.org/assets/styles/graybeard/style.json',
-    network: true,
-    documentation_url: 'https://docs.versatiles.org/guides/use_tiles_versatiles_org',
-    self_hostable: true,
-  },
-} as const satisfies Record<string, BasemapPresetDefinition>
+// Reviewed compatibility data only. Network styles still require host
+// opt-in for untrusted templates, independently of allowed URL origins.
+export const BASEMAP_PRESETS = registry
 
 export type BasemapPresetId = keyof typeof BASEMAP_PRESETS
 

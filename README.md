@@ -216,7 +216,8 @@ server's reason, request id and `Retry-After`) beside the older `error`
 string, which is deprecated and goes in 0.7.0. A Connect error body such as
 `{"code":"permission_denied","message":"payroll:read scope required"}` shows as
 "You don't have access" with the reason and request id under Details, inside
-the widget; the rest of the dashboard keeps working. Expose `X-Request-Id`
+the widget; the rest of the dashboard keeps working. Expose `Request-Id`
+(and W3C `traceparent`, plus legacy `X-Request-Id` for backward compatibility)
 through CORS (`Access-Control-Expose-Headers`) so browsers can read it.
 
 ## Untrusted Template Policy
@@ -871,14 +872,14 @@ For wiring this into a real product, in order:
 3. **Connect HTTP/JSON framing.** Streaming RPCs use envelopes: `[flags(1)][length(4 BE)][payload N]`. `flags & 0x02` = trailer (end-of-stream). Trailer body is JSON `{ metadata?, error? }`; non-null `error` surfaces to the client widget.
 
 4. **Mount `<Dashboard>`.** Pass `backendUrl` so widgets resolve `source_id`s
-   through your service. Authentication and tenant-routing headers belong to
+   through your service. Authentication and workspace-routing headers belong to
    trusted host code, never template JSON:
 
    ```tsx
    const backendHeaders = useMemo(() => ({
      Authorization: `Bearer ${accessToken}`,
-     'X-Tenant-ID': tenantId,
-   }), [accessToken, tenantId])
+     'Workspace-Id': workspaceId,
+   }), [accessToken, workspaceId])
 
    <Dashboard
      template={template}
@@ -888,8 +889,9 @@ For wiring this into a real product, in order:
    ```
 
    Product UIs also pass their transport. `createProductFetch()` from
-   `medallion-terminal-core/app` adds `x-request-id` and a W3C `traceparent`
-   to every backend call, bounds how long a call waits for the server to
+   `medallion-terminal-core/app` correlates every backend call with a request
+   id (`Request-Id`, sent as legacy `X-Request-Id` for backward compatibility)
+   and a W3C `traceparent`, bounds how long a call waits for the server to
    start responding, types network failures as `SourceError`, and reports a
    401 so the host can show `SessionExpiredState` and renew the session:
 
@@ -933,9 +935,10 @@ For wiring this into a real product, in order:
    whole call, so the product fetch adds no wait of its own to that call.
    `ensureOk(response)` turns a non-2xx response into a `SourceError` for
    plain callers. A typed error keeps the request id the transport sent even
-   when the server does not echo `x-request-id`. `Dashboard.fetch` serves the
-   same requests as `backendHeaders`; template-authored URLs keep the
-   platform `fetch`.
+   when the server does not echo `Request-Id` (or legacy `X-Request-Id`),
+   while W3C `traceparent` correlates client calls with server spans.
+   `Dashboard.fetch` serves the same requests as `backendHeaders`;
+   template-authored URLs keep the platform `fetch`.
 
    These headers cover `ListSources`, `Get`, `Stream`, `Generate`, action
    lifecycle calls, and backend-relative file operations. They are not copied
@@ -1057,12 +1060,40 @@ browser's address tracker. Dependency installation, unit tests and ordinary
 builds remain on the caller's network; no root access, sudo or host network
 capabilities are required.
 
-`MEDALLION_TEST_BROWSER_NETNS=off make validate` runs the original browser
-commands on the host network. Other platforms and hosts without working user
-namespaces also retain that behavior. An isolated browser failure propagates
-unchanged, without a host-network retry. Test selection, workers, deadlines,
-retry policy and assertions are unchanged; the launcher affects only where
-the browser phase runs.
+`MEDALLION_TEST_BROWSER_NETNS=off make validate` runs the browser commands on
+the host network. Other platforms and hosts without working user namespaces
+also use the host network. An isolated browser failure propagates without a
+host-network retry.
+
+Each browser phase gets a mode-0700 scratch directory under `TMPDIR`. It also
+holds the Linux XDG directories and headless WebKit's native media spool (WPE).
+Headed Linux WebKitGTK uses a mode-0700 tmpfs for new files directly under
+`/var/tmp` in its own mount namespace. It bind-mounts the caller's existing
+top-level entries at their original paths and recreates symbolic links with
+their original targets. It reopens its working directory through that mount
+view so relative creates from `/var/tmp` land in the private tmpfs. Headed
+WebKitGTK refuses to start if it cannot set up that mount. The runner and its
+tools see the caller's `/var/tmp`.
+
+When stdin is a controlling terminal, the command's process group is in the
+foreground while it runs. The launcher restores the previous foreground
+group on exit. Job control (Ctrl-Z) during a phase is unsupported. Use Ctrl-C.
+If the launcher is killed with `SIGKILL` after terminal handoff, the invoking
+shell takes the terminal back when it reaps the launcher. The launcher
+forwards `TERM`, `INT` and `HUP` to the command's process group.
+It allows up to two seconds for shutdown before sending `KILL`, then removes
+the scratch directory and returns the signal's conventional exit status. On
+Linux with the required namespace support, the phase uses a private tmpfs and
+a PID namespace tied to the launcher. Killing the launcher also ends the
+namespace and releases its media data. With filesystem-backed scratch, data
+can remain after `SIGKILL` until the next launch with the same scratch parent.
+In disk-fallback mode, killing the launcher can leave headed WebKitGTK running.
+Its private tmpfs lives in the browser's mount namespace, is invisible to other
+users, and is freed when the browser exits.
+Each launcher exclusively locks its scratch directory's owner file. Every
+launch sweeps scratch directories whose locks it can acquire, including tmpfs
+mount points left by launchers in an earlier PID namespace. Round 4 never
+shipped, so its scratch names need no migration.
 
 CI runs the full gate across the parallel jobs above, with Chromium and
 Firefox on the hosted runner.

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { defineConfig, devices } from '@playwright/test'
+import { defineConfig, devices, webkit } from '@playwright/test'
 
 // Flox's Nix ldd disagrees with the host ELF loader; real browser launches remain the gate.
 if (process.platform === 'linux' && process.env.FLOX_ENV) process.env.PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS ??= '1'
@@ -48,6 +48,10 @@ if (!Number.isInteger(audioFixturePort) || audioFixturePort < 1 || audioFixtureP
 // the host's. No browser needs it; global-setup.ts and the Vitest Storybook
 // project launch Chromium without it too.
 const browserEnv = { ...process.env, LD_AUDIT: undefined }
+const webkitLaunch = process.platform === 'linux' ? {
+  executablePath: fileURLToPath(new URL('scripts/browser-webkit', import.meta.url)),
+  env: { ...browserEnv, MEDALLION_WEBKIT_EXECUTABLE: webkit.executablePath() },
+} : { env: browserEnv }
 
 // On Linux x86-64, Firefox is nixpkgs' copy of Playwright's own build for this
 // release, from the Flox environment (see .flox/env/manifest.toml). Firefox
@@ -155,6 +159,6 @@ export default defineConfig({
       testMatch: /(?:data-grid-behaviour|data-grid-pagination|keyboard-behaviour|scroll-restoration|grid-preferences|stat-tile-behaviour|product-fetch|media-preview)\.spec\.ts/,
       use: { browserName: 'firefox', launchOptions: firefoxLaunch },
     },
-    { name: 'webkit', testMatch: /(?:data-grid-behaviour|data-grid-pagination|keyboard-behaviour|scroll-restoration|grid-preferences|stat-tile-behaviour|product-fetch|media-preview)\.spec\.ts/, use: { browserName: 'webkit' } },
+    { name: 'webkit', testMatch: /(?:data-grid-behaviour|data-grid-pagination|keyboard-behaviour|scroll-restoration|grid-preferences|stat-tile-behaviour|product-fetch|media-preview)\.spec\.ts/, use: { browserName: 'webkit', launchOptions: webkitLaunch } },
   ].filter(project => selectedProjects.includes(project.name)),
 })

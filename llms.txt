@@ -1,0 +1,26 @@
+# Medallion Terminal Core
+
+> Apache-2.0 design system, React 19 UI toolkit, and Server-Driven UI shapes for Medallion Terminal.
+
+## 1. Subpaths & Optional Peers
+Use narrowest subpath (`medallion-terminal-core/*`, Git-only):
+- `/styles`: `.mtc-root` `--mtc-*` tokens + Inter / JetBrains Mono.
+- `/toolkit`: `DesignSystemProvider`, `usePortalContainer`, `SplitPane`, `DataGrid`, `ObjectPage`, `CommandPalette`, `StatusBadge`, `SourceError`.
+- `/dashboard`, `/asset-open`, `/app`, `/proto`: `Dashboard`, `MultiDashboard`, `createWidgetRegistry`, `TerminalIntent`; `AssetOpenProvider`; `ProductShell`, `OperationsTray`; ProtoJSON + `validateExtensionManifest`. Root: `useSubmitAction`, `useWatchAction`, `exportView`.
+- **Peers**: `react`/`react-dom` `^19`; optional lazy peers: `recharts` `^3`, `lightweight-charts` `^5`, `maplibre-gl` `^5||^6`.
+
+## 2. `medallion.terminal.v1` Shapes & `TerminalService`
+`TerminalService` (`proto/medallion/terminal/v1/terminal.proto`): `Get`, `Stream`, `ListSources`, `Generate`, `SubmitAction` (`client_request_id`), `WatchAction` (`sequence`: `ACCEPTED`/`PENDING`->`OK`/`REJECTED`/`FAILED`/`CANCELLED`).
+- **Shapes -> widgets**: `RecordSetPayload` (`record_grid`/`board`/`calendar`/`form`), `TablePayload` (`table`, `file_browser`), `CandlePayload` (`candlestick`), `OrderBookPayload` (`orderbook`, `depth_chart`), `PairedGridPayload` (`paired_grid`), `GeoPayload` (`geo_map`, `analytical`/`BASEMAP_PRESETS`), `Timeseries`/`Metric`/`AssetCatalog`/`Object`/`Graph`(`dag`)/`Repository`/`Media`/`Conversation`/`Event`/`Embed`/`json`.
+- **Actions**: `trade`/`action_form` -> `SubmitAction`+`WatchAction`; `CommandPalette` (`⌘K`/`Ctrl-K`) & clicks set `${ctx.<key>}`.
+
+## 3. `--mtc-*` Tokens & Security
+- **Tokens** (`scripts/check-style-tokens.mjs`): `.mtc-root` `--mtc-*` only (`bg|surface|panel|border|fg|muted|accent|ok|warning|danger|info`, `type-{slot}-{fg,bg}`, `chart-1..8`). No hex/`rgb()`/`hsl()`, `bg-[#...]`, `backdrop-blur`, uppercase labels (except `<Kbd>`), or sizes `<11px`/off `11/12/13/14/16/20/24` px.
+- **Polarity & safety**: `dark`/`light`/`operator`/`high-contrast`, `tabular-nums`, `usePortalContainer()`. Zero `innerHTML`/`eval` (`DOMPurify` in `renderMarkdown`; parser in `evaluateAlert`).
+
+## 4. Tier-1 Native vs Tier-2 Sandboxed `iframe`
+- **Tier-1 Native**: `.proto` service (`TerminalService`, via `invariantprotocol`) returning canonical shapes via `source.source_id`, or `EXTENSION_KIND_NATIVE` `ExtensionManifest` (`/w/{workspace}/m/<id>`) / `createWidgetRegistry()` / `AssetOpenProvider`.
+- **Tier-2 `iframe`**: Escape hatch (`iframe`/`embed`, `EXTENSION_KIND_LINK`). `Dashboard` enforces `validateTemplateTrust` (`DEFAULT_UNTRUSTED_TEMPLATE_POLICY`): `DEFAULT_IFRAME_SANDBOX=""`, blocks `allow-scripts`+`allow-same-origin`/escape tokens/auth headers; origins need `allowedIframeOrigins`/`allowedUrlOrigins`. `templateTrust="trusted"` is operator-only.
+
+## 5. Docs
+`docs/{DESIGN,TOOLKIT,PLATFORM,RECORDS,EXTENSIONS}.md`

@@ -444,6 +444,20 @@ and lints the protos.
 See `docs/DESIGN.md` for theme roles, typography/density rules, the product
 hierarchy, and the UI definition of done.
 
+## Wire & Protocol Standards
+
+- **RFC 6648 unprefixed headers:** Use unprefixed custom HTTP headers such as
+  `Request-Id` and `Workspace-Id`. Do not introduce new `X-` custom headers
+  (retain legacy `X-Request-Id` handling only for backward compatibility).
+- **W3C Trace Context:** Propagate `traceparent` (and `tracestate` when
+  present) across backend requests to correlate browser calls with server spans.
+- **RFC 9110 / RFC 9111 HTTP semantics:** Honor standard status codes,
+  `Retry-After`, `Range` / `206 Partial Content` for media seeking, CORS header
+  exposure, and `Cache-Control` directives.
+- **Standard design tokens:** Style components exclusively through scoped
+  `--mtc-*` semantic, layout, typography, density, and chart tokens enforced by
+  `scripts/check-style-tokens.mjs`.
+
 ## What this is NOT
 
 - Not a backend.

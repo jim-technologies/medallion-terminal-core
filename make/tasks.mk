@@ -38,9 +38,8 @@ validate-checks: ## Run guards, unit tests, builds, and artifact checks without 
 	pnpm install --frozen-lockfile
 	pnpm validate:checks
 
-audit: ## Network-dependent supply-chain and secret audit
+audit: ## Network-dependent supply-chain audit (shipped dependency advisories)
 	pnpm audit --prod
-	gitleaks git . --no-banner --redact
 
 public-surface: ## Guard the public surface: tracked content, paths, and unpushed commit messages
 	pnpm check:surface

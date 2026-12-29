@@ -1,0 +1,167 @@
+#!/bin/sh
+# Use a private, job-backed /var/tmp fixture so the test never writes to the
+# outer /var/tmp. The browser phase should see this fixture unchanged.
+set -eu
+
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+launcher=${1:-"$here/browser-phase"}
+fixture=$(mktemp -d "${TMPDIR:-/tmp}/browser-phase-test.XXXXXX")
+trap 'rm -rf -- "$fixture"' EXIT
+mkdir -p "$fixture/var-tmp"
+# The probe shell expands its own fixture-directory argument.
+# shellcheck disable=SC2016
+if [ "$(uname -s)" != Linux ] ||
+  ! unshare -rm -- sh -ec '
+    mount --rbind "$1" /var/tmp
+    unshare -rn -- sh -ec "ip link set lo up"
+  ' probe "$fixture/var-tmp" >/dev/null 2>&1; then
+  printf '%s\n' 'SKIP browser-phase-test (mount or loopback namespace unavailable)'
+  exit 0
+fi
+
+checkout="$fixture/var-tmp/release checkout"
+normal="$fixture/normal"
+mkdir -p "$checkout/scripts" "$checkout/node_modules/.bin" "$normal/scripts" \
+  "$normal/bin" "$fixture/first" "$fixture/later"
+cp "$launcher" "$checkout/scripts/browser-phase"
+cp "$launcher" "$normal/scripts/browser-phase"
+touch "$fixture/var-tmp/fixture-marker"
+ln -s '/var/tmp/release checkout/node_modules/.bin' "$fixture/tool-link"
+ln -s "$normal/bin" "$fixture/var-tmp/linked-bin"
+cat >"$normal/bin/fixture-tool" <<'TOOL'
+#!/bin/sh
+set -eu
+[ "$(readlink /proc/self/ns/net)" != "$outer_net_ns" ]
+[ "$(ip -o link show | cut -d: -f2)" = ' lo' ]
+[ -f /var/tmp/fixture-marker ]
+printf '%s\n' 'fixture tool ran'
+TOOL
+chmod +x "$normal/bin/fixture-tool"
+cp "$normal/bin/fixture-tool" "$checkout/node_modules/.bin/"
+cp "$normal/bin/fixture-tool" "$fixture/var-tmp/c956-tool"
+ln -s /var/tmp/c956-tool "$fixture/first/c956-tool"
+
+printf '#!/bin/sh\nprintf "first tool ran\\n"\n' >"$fixture/first/primary"
+printf '#!/bin/sh\nprintf "later tool ran\\n"\n' >"$fixture/later/phase-tool"
+printf '#!/var/tmp/c976-missing-interpreter\nexit 99\n' >"$fixture/var-tmp/broken"
+chmod +x "$fixture/first/primary" "$fixture/later/phase-tool" "$fixture/var-tmp/broken"
+ln -s "$fixture/first/primary" "$fixture/var-tmp/executable-hop"
+ln -s "$fixture/first" "$fixture/var-tmp/directory-hop"
+ln -s /var/tmp/executable-hop "$fixture/first/phase-tool"
+ln -s /var/tmp/directory-hop "$fixture/directory-link"
+ln -s /var/tmp/broken "$fixture/first/broken-tool"
+cp "$fixture/later/phase-tool" "$fixture/later/broken-tool"
+cp "$fixture/first/primary" "$fixture/first/pwd"
+
+cat >"$normal/bin/scratch-probe" <<'PROBE'
+#!/bin/sh
+set -eu
+[ "$(stat -c '%d:%i' /var/tmp)" = "$outer_var_tmp" ]
+[ -f /var/tmp/fixture-marker ]
+case "$TMPDIR" in
+  "$fixture"/browser-media.*) ;;
+  *) exit 1 ;;
+esac
+printf '%s\n' "$TMPDIR" > "$fixture/scratch-path"
+[ "$TMP" = "$TMPDIR" ]
+[ "$TEMP" = "$TMPDIR" ]
+[ "$WPE_SHELL_MEDIA_DISK_CACHE_PATH" = "$TMPDIR/media" ]
+[ "$XDG_CACHE_HOME" = "$TMPDIR/cache" ]
+[ "$XDG_CONFIG_HOME" = "$TMPDIR/config" ]
+[ "$XDG_DATA_HOME" = "$TMPDIR/data" ]
+[ "$XDG_STATE_HOME" = "$TMPDIR/state" ]
+[ "$XDG_RUNTIME_DIR" = "$TMPDIR/run" ]
+for directory in "$TMPDIR" "$WPE_SHELL_MEDIA_DISK_CACHE_PATH" \
+  "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"; do
+  [ "$(stat -c %a "$directory")" = 700 ]
+  touch "$directory/test-spool"
+done
+[ "${PLAYWRIGHT_BROWSERS_PATH-${npm_config_playwright_browsers_path-}}" = "$expected_browsers" ]
+printf '%s\n' 'private scratch is writable'
+exit "$1"
+PROBE
+chmod +x "$normal/bin/scratch-probe"
+
+unshare -rm -- sh -eu -s -- "$fixture" <<'CASES'
+fixture=$1
+mount --rbind "$fixture/var-tmp" /var/tmp
+mount -o remount,bind,ro /var/tmp
+checkout='/var/tmp/release checkout'
+normal="$fixture/normal"
+outer_net_ns=$(readlink /proc/self/ns/net)
+outer_var_tmp=$(stat -c '%d:%i' /var/tmp)
+export fixture outer_net_ns outer_var_tmp MEDALLION_TEST_BROWSER_NETNS=auto TMPDIR="$fixture"
+original_path=$PATH
+failures=0
+
+check() {
+  label=$1 expected=$2
+  shift 2
+  status=0
+  output=$("$@" 2>&1) || status=$?
+  case "$status:$output" in
+    $expected) printf 'PASS %s\n' "$label" ;;
+    *)
+      printf 'FAIL %s (exit %s)\n%s\n' "$label" "$status" "$output" >&2
+      failures=$((failures + 1))
+      ;;
+  esac
+}
+
+check_scratch_removed() {
+  if [ -s "$fixture/scratch-path" ] && [ ! -e "$(cat "$fixture/scratch-path")" ]; then
+    printf '%s\n' 'PASS private scratch is removed'
+  else
+    printf '%s\n' 'FAIL could not verify removal of private scratch' >&2
+    failures=$((failures + 1))
+  fi
+  rm -f -- "$fixture/scratch-path"
+}
+
+cd "$checkout"
+check 'checkout under /var/tmp finds its tool' '0:*loopback namespace*fixture tool ran' \
+  env PATH="$checkout/node_modules/.bin:$original_path" scripts/browser-phase fixture-tool
+check 'working directory alone under /var/tmp' '0:*loopback namespace*fixture tool ran' \
+  env PATH="$normal/bin:$original_path" "$normal/scripts/browser-phase" fixture-tool
+
+cd "$normal"
+check 'wrapper in a checkout under /var/tmp' '0:*loopback namespace*fixture tool ran' \
+  env PATH="$normal/bin:$original_path" "$checkout/scripts/browser-phase" fixture-tool
+check 'tool directory under /var/tmp' '0:*loopback namespace*fixture tool ran' \
+  env PATH="$original_path:$checkout/node_modules/.bin" scripts/browser-phase fixture-tool
+check 'tool directory resolves under /var/tmp' '0:*loopback namespace*fixture tool ran' \
+  env PATH="$original_path:../tool-link" scripts/browser-phase fixture-tool
+check 'tool path starts under /var/tmp and points outside' '0:*loopback namespace*fixture tool ran' \
+  env PATH="$original_path:/var/tmp/linked-bin" scripts/browser-phase fixture-tool
+
+check 'C956-F1 absent PATH entry keeps private scratch writable' '0:*loopback namespace*private scratch is writable' \
+  env -u PLAYWRIGHT_BROWSERS_PATH -u npm_config_playwright_browsers_path -u npm_package_config_playwright_browsers_path \
+  PATH="$normal/bin:$original_path:/var/tmp/c956-absent-bin" XDG_CACHE_HOME="$fixture/browser cache" \
+  expected_browsers="$fixture/browser cache/ms-playwright" scripts/browser-phase scratch-probe 0
+check_scratch_removed
+check 'C956-F2 PATH executable symlink into /var/tmp runs' '0:*loopback namespace*fixture tool ran' \
+  env PATH="$fixture/first:$original_path" scripts/browser-phase c956-tool
+
+check 'C976-F1 executable resolves through /var/tmp' '0:*loopback namespace*first tool ran' \
+  env PATH="../first:$original_path" scripts/browser-phase phase-tool
+check 'C976-F1 directory resolves through /var/tmp' '0:*loopback namespace*first tool ran' \
+  env PATH="../directory-link:$original_path" scripts/browser-phase primary
+check 'C976-F1 earlier executable still wins through /var/tmp' '0:*loopback namespace*first tool ran' \
+  env PATH="../first:../later:$original_path" scripts/browser-phase phase-tool
+check 'C976-F2 shell skips a script with a missing interpreter' '0:*loopback namespace*later tool ran' \
+  env PATH="../first:../later:$original_path" scripts/browser-phase broken-tool
+
+check 'host mode searches for an external command with a builtin name' '0:*host network (forced off)*first tool ran' \
+  env MEDALLION_TEST_BROWSER_NETNS=off PATH="../first:$original_path" scripts/browser-phase pwd
+check 'host mode keeps private scratch and reports child failure' '37:*host network (forced off)*private scratch is writable' \
+  env MEDALLION_TEST_BROWSER_NETNS=off PLAYWRIGHT_BROWSERS_PATH=0 expected_browsers=0 \
+  scripts/browser-phase bin/scratch-probe 37
+check_scratch_removed
+check 'relative TMPDIR and configured Playwright cache work in host mode' '0:*host network (forced off)*private scratch is writable' \
+  env -u PLAYWRIGHT_BROWSERS_PATH MEDALLION_TEST_BROWSER_NETNS=off TMPDIR=.. \
+  npm_config_playwright_browsers_path=relative-cache expected_browsers=relative-cache \
+  scripts/browser-phase bin/scratch-probe 0
+check_scratch_removed
+[ ! -e /var/tmp/test-spool ]
+[ "$failures" -eq 0 ]
+CASES
