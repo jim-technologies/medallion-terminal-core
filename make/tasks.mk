@@ -5,18 +5,18 @@ test-unit: ## Run the Node unit test project
 	pnpm test
 
 test-storybook: ## Render every Storybook story in headless Chromium
-	pnpm install --frozen-lockfile
-	pnpm exec playwright install chromium
+	$(call ensure_node_modules)
+	$(call ensure_browsers,chromium)
 	pnpm test:storybook
 
 test-browser: ## Run Playwright behavior checks (PLAYWRIGHT_SHARD and PLAYWRIGHT_PROJECTS select a slice)
-	pnpm install --frozen-lockfile
-	pnpm exec playwright install chromium firefox webkit
+	$(call ensure_node_modules)
+	$(call ensure_browsers,chromium firefox webkit)
 	pnpm test:browser
 
 test-performance: ## Run the unsharded, single-worker browser performance phase
-	pnpm install --frozen-lockfile
-	pnpm exec playwright install chromium firefox webkit
+	$(call ensure_node_modules)
+	$(call ensure_browsers,chromium firefox webkit)
 	pnpm test:performance
 
 ifdef VALIDATE_FULL_SLICE
@@ -27,18 +27,18 @@ endif
 validate-full: $(VALIDATE_FULL_SLICE)
 else
 validate-full: ## Run the gate on all three engines
-	pnpm install --frozen-lockfile
-	pnpm exec playwright install chromium firefox webkit
+	$(call ensure_node_modules)
+	$(call ensure_browsers,chromium firefox webkit)
 	PLAYWRIGHT_PROJECTS=all pnpm validate
 endif
 
 validate-checks: ## Run guards, unit tests, builds, and artifact checks without browsers
-	pnpm install --frozen-lockfile
+	$(call ensure_node_modules)
 	pnpm validate:checks
 
 audit: ## Network-dependent supply-chain audit (shipped dependency advisories)
 	pnpm audit --prod
 
 build-storybook: ## Build the static Storybook catalog
-	pnpm install --frozen-lockfile
+	$(call ensure_node_modules)
 	pnpm build:storybook

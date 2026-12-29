@@ -73,9 +73,14 @@ export function normalizeOrderBook(data: unknown): OrderBookData | null {
   const spread = finiteNumber(value.spread)
   const explicitVenues = parseVenueIds(value.venues)
   const derivedVenues = explicitVenues ?? collectLevelVenueIds(bids, asks)
-  const outcomeSide = parseOutcomeSide(value.outcomeSide)
-  const viewMode = parseViewMode(value.viewMode)
-  const priceUnit = parsePriceUnit(value.priceUnit)
+  const outcomeSide: OrderBookOutcomeSide | undefined =
+    value.outcomeSide === 'yes' || value.outcomeSide === 'no' ? value.outcomeSide : undefined
+  const viewMode: OrderBookViewMode | undefined =
+    value.viewMode === 'ladder' || value.viewMode === 'split' || value.viewMode === 'depth'
+      ? value.viewMode
+      : undefined
+  const priceUnit: OrderBookPriceUnit | undefined =
+    value.priceUnit === 'quote' || value.priceUnit === 'cents' ? value.priceUnit : undefined
 
   return {
     bids,
@@ -442,18 +447,6 @@ function collectLevelVenueIds(bids: OrderLevelData[], asks: OrderLevelData[]): s
     }
   }
   return seen.size > 0 ? Array.from(seen) : undefined
-}
-
-function parseOutcomeSide(raw: unknown): OrderBookOutcomeSide | undefined {
-  return raw === 'yes' || raw === 'no' ? raw : undefined
-}
-
-function parseViewMode(raw: unknown): OrderBookViewMode | undefined {
-  return raw === 'ladder' || raw === 'split' || raw === 'depth' ? raw : undefined
-}
-
-function parsePriceUnit(raw: unknown): OrderBookPriceUnit | undefined {
-  return raw === 'quote' || raw === 'cents' ? raw : undefined
 }
 
 function finiteNumber(value: unknown): number | undefined {

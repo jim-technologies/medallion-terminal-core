@@ -24,26 +24,23 @@ function J(e) {
 	return typeof e == "string" ? e : e instanceof URL ? e.href : e.url;
 }
 function Y(e, t) {
-	return (t?.method ?? (e instanceof Request ? e.method : "GET")).toUpperCase();
-}
-function se(e, t) {
 	let n = t?.body ?? (e instanceof Request ? e.body : null);
 	return n instanceof Blob || n instanceof FormData || n instanceof ReadableStream;
 }
-function ce(e, t, n, r) {
-	let i = r?.timeoutMs === void 0 ? t.has(ae) || se(n, r) ? void 0 : e : r.timeoutMs;
+function se(e, t, n, r) {
+	let i = r?.timeoutMs === void 0 ? t.has(ae) || Y(n, r) ? void 0 : e : r.timeoutMs;
 	return i && i > 0 ? i : void 0;
 }
-function le(e) {
+function ce(e) {
 	let t = e.filter((e) => !!e);
 	return t.length <= 1 ? t[0] : AbortSignal.any(t);
 }
-function ue(e = {}) {
+function le(e = {}) {
 	let { onUnauthenticated: t, timeoutMs: n, onRequest: r, newRequestId: i = q, newTraceparent: a = oe, now: o = () => performance.now() } = e;
 	return async function(s, c) {
 		let l = e.fetch ?? globalThis.fetch, u = new Headers(c?.headers ?? (s instanceof Request ? s.headers : void 0));
 		u.has(W) || u.set(W, i()), u.has(G) || u.set(G, a());
-		let d = u.get(W), f = u.get(G), p = c?.signal ?? (s instanceof Request ? s.signal : void 0), h = ce(n, u, s, c), g = h ? new AbortController() : void 0, _ = g ? setTimeout(() => g.abort(new DOMException(`No response within ${h} ms`, "TimeoutError")), h) : void 0, v = Y(s, c), y = J(s), b = o(), x = (e) => r?.({
+		let d = u.get(W), f = u.get(G), p = c?.signal ?? (s instanceof Request ? s.signal : void 0), h = se(n, u, s, c), g = h ? new AbortController() : void 0, _ = g ? setTimeout(() => g.abort(new DOMException(`No response within ${h} ms`, "TimeoutError")), h) : void 0, v = (c?.method ?? (s instanceof Request ? s.method : "GET")).toUpperCase(), y = J(s), b = o(), x = (e) => r?.({
 			method: v,
 			url: y,
 			requestId: d,
@@ -52,7 +49,7 @@ function ue(e = {}) {
 			...e
 		}), { timeoutMs: S, ...C } = c ?? {}, D, O, k = () => {};
 		try {
-			let e = le([p ?? void 0, g?.signal]);
+			let e = ce([p ?? void 0, g?.signal]);
 			O = p && g ? e : void 0, O?.addEventListener("abort", k, { once: !0 }), D = await l(s, {
 				...C,
 				headers: u,
@@ -63,7 +60,7 @@ function ue(e = {}) {
 			let t = g?.signal.aborted ? new T(`Request timed out after ${h} ms`, {
 				kind: "unavailable",
 				requestId: d
-			}) : de(E(e), d);
+			}) : ue(E(e), d);
 			throw x({ error: t }), t;
 		} finally {
 			O?.removeEventListener("abort", k), clearTimeout(_);
@@ -76,7 +73,7 @@ function ue(e = {}) {
 		}), D.status === 401 && t?.(A), D;
 	};
 }
-function de(e, t) {
+function ue(e, t) {
 	return e.requestId ? e : new T(e.message, {
 		kind: e.kind,
 		status: e.status,
@@ -85,7 +82,7 @@ function de(e, t) {
 		requestId: t
 	});
 }
-async function fe(e) {
+async function de(e) {
 	if (e.ok) return e;
 	throw await w(e);
 }
@@ -98,15 +95,15 @@ function X(e) {
 		hash: t.hash
 	};
 }
-function pe(e) {
+function fe(e) {
 	let t = e.replace(/\/+$/, "");
 	return t === "" || t.startsWith("/") ? t : `/${t}`;
 }
 function Z() {
 	return Array.from(globalThis.crypto.getRandomValues(/* @__PURE__ */ new Uint32Array(4)), (e) => e.toString(16).padStart(8, "0")).join("");
 }
-function me({ base: e = "", window: t = globalThis.window } = {}) {
-	let n = pe(e), r = /* @__PURE__ */ new Set(), i = () => r.forEach((e) => e()), a = (e) => n && (e === n || e.startsWith(`${n}/`)) ? e.slice(n.length) || "/" : e, o = () => {
+function pe({ base: e = "", window: t = globalThis.window } = {}) {
+	let n = fe(e), r = /* @__PURE__ */ new Set(), i = () => r.forEach((e) => e()), a = (e) => n && (e === n || e.startsWith(`${n}/`)) ? e.slice(n.length) || "/" : e, o = () => {
 		let e = t.history.state;
 		if (e != null && (typeof e != "object" || Array.isArray(e))) return;
 		let n = e;
@@ -147,7 +144,7 @@ function me({ base: e = "", window: t = globalThis.window } = {}) {
 		href: l
 	};
 }
-function he(e = "/") {
+function me(e = "/") {
 	let t = [{
 		...X(e),
 		entryKey: Z()
@@ -173,38 +170,38 @@ function he(e = "/") {
 		}
 	};
 }
-function ge(e) {
+function he(e) {
 	try {
 		return decodeURIComponent(e);
 	} catch {
 		return null;
 	}
 }
-function _e(e, t) {
+function ge(e, t) {
 	let n = e.split("/").filter(Boolean), r = t.split("/").filter(Boolean), i = {};
 	for (let e = 0; e < n.length; e++) {
 		let t = n[e];
 		if (t.startsWith("*")) {
-			let n = r.slice(e).map(ge);
+			let n = r.slice(e).map(he);
 			return n.some((e) => e === null) ? null : (i[t.slice(1) || "splat"] = n.join("/"), i);
 		}
 		let a = r[e];
 		if (a === void 0) return null;
 		if (t.startsWith(":")) {
-			let e = ge(a);
+			let e = he(a);
 			if (e === null) return null;
 			i[t.slice(1)] = e;
 		} else if (t !== a) return null;
 	}
 	return r.length === n.length ? i : null;
 }
-function ve(e, t) {
+function _e(e, t) {
 	let n = t;
 	return `/${e.split("/").filter(Boolean).map((e) => e.startsWith("*") ? (n[e.slice(1) || "splat"] ?? "").split("/").filter(Boolean).map(encodeURIComponent).join("/") : e.startsWith(":") ? encodeURIComponent(n[e.slice(1)] ?? "") : e).filter(Boolean).join("/")}`;
 }
-function ye(e, t) {
+function ve(e, t) {
 	for (let [n, r] of Object.entries(e)) {
-		let e = _e(r, t);
+		let e = ge(r, t);
 		if (e) return {
 			id: n,
 			params: e
@@ -213,37 +210,37 @@ function ye(e, t) {
 	return null;
 }
 // src/app/routing.tsx
-var be = M(null);
-function xe({ router: e, children: t }) {
-	return /* @__PURE__ */ H(be.Provider, {
+var ye = M(null);
+function be({ router: e, children: t }) {
+	return /* @__PURE__ */ H(ye.Provider, {
 		value: e,
 		children: t
 	});
 }
-function Se() {
-	let e = F(be);
+function xe() {
+	let e = F(ye);
 	if (!e) throw Error("useRouter must be used inside a RouterProvider or ProductShell");
 	return e;
 }
-function Ce(e, t) {
+function Se(e, t) {
 	return e.pathname === t.pathname && e.search === t.search && e.hash === t.hash && e.entryKey === t.entryKey;
 }
 function Q() {
-	let e = Se(), t = R(() => (t) => e.subscribe(t), [e]), n = R(() => {
+	let e = xe(), t = R(() => (t) => e.subscribe(t), [e]), n = R(() => {
 		let t = e.location();
 		return () => {
 			let n = e.location();
-			return Ce(t, n) || (t = n), t;
+			return Se(t, n) || (t = n), t;
 		};
 	}, [e]);
 	return V(t, n, n);
 }
-function we(e) {
+function Ce(e) {
 	let { pathname: t } = Q();
-	return R(() => ye(e, t), [e, t]);
+	return R(() => ve(e, t), [e, t]);
 }
-var Te = N(function({ to: e, replace: t, onClick: n, ...r }, i) {
-	let a = Se();
+var we = N(function({ to: e, replace: t, onClick: n, ...r }, i) {
+	let a = xe();
 	return /* @__PURE__ */ H("a", {
 		...r,
 		ref: i,
@@ -254,14 +251,14 @@ var Te = N(function({ to: e, replace: t, onClick: n, ...r }, i) {
 	});
 });
 // src/app/session.ts
-function Ee(e) {
+function Te(e) {
 	if (typeof e == "number" && Number.isFinite(e)) return e < 0xe8d4a51000 ? e * 1e3 : e;
 	if (typeof e == "string" && e !== "") {
 		let t = Date.parse(e);
 		return Number.isNaN(t) ? void 0 : t;
 	}
 }
-function De(e) {
+function Ee(e) {
 	let t = e && typeof e == "object" ? e : {}, n = (e, n) => {
 		let r = t[e] ?? t[n];
 		return typeof r == "string" && r !== "" ? r : void 0;
@@ -271,11 +268,11 @@ function De(e) {
 		subject: n("subject", "sub"),
 		displayName: n("displayName", "display_name"),
 		workspaceId: n("workspaceId", "workspace_id"),
-		expiresAt: Ee(t.expiresAt ?? t.expires_at),
+		expiresAt: Te(t.expiresAt ?? t.expires_at),
 		signInUrl: n("signInUrl", "sign_in_url")
 	};
 }
-function Oe({ sessionUrl: e = "/auth/session", fetch: t, renew: n, signInHref: r, assign: i = (e) => globalThis.location.assign(e), signOut: a }) {
+function De({ sessionUrl: e = "/auth/session", fetch: t, renew: n, signInHref: r, assign: i = (e) => globalThis.location.assign(e), signOut: a }) {
 	let o = async (n) => {
 		let r = await (t ?? globalThis.fetch)(e, {
 			credentials: "same-origin",
@@ -284,7 +281,7 @@ function Oe({ sessionUrl: e = "/auth/session", fetch: t, renew: n, signInHref: r
 		});
 		if (r.status === 401) return { authenticated: !1 };
 		if (!r.ok) throw Error(`Session check failed: HTTP ${r.status}`);
-		return De(await r.json());
+		return Ee(await r.json());
 	};
 	return {
 		load: o,
@@ -302,8 +299,8 @@ function Oe({ sessionUrl: e = "/auth/session", fetch: t, renew: n, signInHref: r
 		signOut: a
 	};
 }
-var ke = "mtc:session-renewed", Ae = "mtc:session-renew-failed";
-function je({ url: e, origin: t, timeoutMs: n = 15e3, window: r = globalThis.window }) {
+var Oe = "mtc:session-renewed", ke = "mtc:session-renew-failed";
+function Ae({ url: e, origin: t, timeoutMs: n = 15e3, window: r = globalThis.window }) {
 	let i = t ?? r.location.origin;
 	return new Promise((t, a) => {
 		let o = r.document.createElement("iframe");
@@ -319,22 +316,22 @@ function je({ url: e, origin: t, timeoutMs: n = 15e3, window: r = globalThis.win
 	});
 }
 // src/app/useSessionController.ts
-var Me = 6e4, Ne = 2147483647;
-function Pe(e, t, { now: n = Date.now, document: r, setTimeout: i = (e, t) => globalThis.setTimeout(e, t), clearTimeout: a = (e) => globalThis.clearTimeout(e) }) {
+var je = 6e4, Me = 2147483647;
+function Ne(e, t, { now: n = Date.now, document: r, setTimeout: i = (e, t) => globalThis.setTimeout(e, t), clearTimeout: a = (e) => globalThis.clearTimeout(e) }) {
 	let o, s = () => {
 		o !== void 0 && a(o), o = void 0;
 	}, c = () => {
 		if (s(), r.hidden) return;
-		let a = e - Me - n();
+		let a = e - je - n();
 		a <= 0 ? t() : o = i(() => {
-			o = void 0, a > Ne ? c() : t();
-		}, Math.min(a, Ne));
+			o = void 0, a > Me ? c() : t();
+		}, Math.min(a, Me));
 	};
 	return c(), r.addEventListener("visibilitychange", c), () => {
 		s(), r.removeEventListener("visibilitychange", c);
 	};
 }
-function Fe(e, t = {}) {
+function Pe(e, t = {}) {
 	let n = t.now ?? Date.now, r = t.document ?? (typeof document > "u" ? void 0 : document), [i, a] = B(e ? "loading" : "authenticated"), [o, s] = B(null), [c, l] = B(null), [u, d] = B(0), f = z(null), p = P(() => {
 		if (!e) return Promise.resolve(!0);
 		if (f.current) return f.current;
@@ -356,7 +353,7 @@ function Fe(e, t = {}) {
 		d((e) => e + 1);
 	}, []), { setTimeout: h, clearTimeout: g } = t;
 	return I(() => {
-		if (e && i === "authenticated" && o?.expiresAt && r) return Pe(o.expiresAt, () => void p(), {
+		if (e && i === "authenticated" && o?.expiresAt && r) return Ne(o.expiresAt, () => void p(), {
 			now: n,
 			document: r,
 			setTimeout: h,
@@ -383,12 +380,12 @@ function Fe(e, t = {}) {
 	};
 }
 // src/app/resourceCache.ts
-var Ie = Object.freeze({ validating: !1 });
-function Le({ maxEntries: e = 100, now: t = Date.now } = {}) {
+var Fe = Object.freeze({ validating: !1 });
+function Ie({ maxEntries: e = 100, now: t = Date.now } = {}) {
 	let n = /* @__PURE__ */ new Map(), r = (e) => {
 		let t = n.get(e);
 		return t ? n.delete(e) : t = {
-			snapshot: Ie,
+			snapshot: Fe,
 			listeners: /* @__PURE__ */ new Set(),
 			version: 0
 		}, n.set(e, t), t;
@@ -428,7 +425,7 @@ function Le({ maxEntries: e = 100, now: t = Date.now } = {}) {
 		}, i(o, { validating: !0 }), l;
 	};
 	return {
-		read: (e) => n.get(e)?.snapshot ?? Ie,
+		read: (e) => n.get(e)?.snapshot ?? Fe,
 		subscribe(e, t) {
 			let n = r(e);
 			return n.listeners.add(t), () => {
@@ -452,20 +449,20 @@ function Le({ maxEntries: e = 100, now: t = Date.now } = {}) {
 	};
 }
 // src/app/useResource.tsx
-var Re = M(null), ze;
-function Be({ cache: e, children: t }) {
-	return /* @__PURE__ */ H(Re.Provider, {
+var Le = M(null), Re;
+function ze({ cache: e, children: t }) {
+	return /* @__PURE__ */ H(Le.Provider, {
 		value: e,
 		children: t
 	});
 }
-function Ve() {
-	return F(Re) ?? (ze ??= Le());
+function Be() {
+	return F(Le) ?? (Re ??= Ie());
 }
-function He(e) {
+function Ve(e) {
 	return typeof e == "string" ? e : JSON.stringify(e);
 }
-function Ue({ document: e, intervalMs: t, onVisible: n = !0, isStale: r, revalidate: i, setTimeout: a = (e, t) => globalThis.setTimeout(e, t), clearTimeout: o = (e) => globalThis.clearTimeout(e) }) {
+function He({ document: e, intervalMs: t, onVisible: n = !0, isStale: r, revalidate: i, setTimeout: a = (e, t) => globalThis.setTimeout(e, t), clearTimeout: o = (e) => globalThis.clearTimeout(e) }) {
 	let s, c = () => {
 		s !== void 0 && o(s), s = void 0;
 	}, l = () => {
@@ -479,11 +476,11 @@ function Ue({ document: e, intervalMs: t, onVisible: n = !0, isStale: r, revalid
 		c(), e.removeEventListener("visibilitychange", u);
 	};
 }
-var We = { validating: !1 }, Ge = () => () => {};
-function Ke(e, t, { staleTimeMs: n = 0, refreshIntervalMs: r, revalidateOnVisible: i = !0, document: a } = {}) {
-	let o = Ve(), s = e === null ? null : He(e), c = z(t);
+var Ue = { validating: !1 }, We = () => () => {};
+function Ge(e, t, { staleTimeMs: n = 0, refreshIntervalMs: r, revalidateOnVisible: i = !0, document: a } = {}) {
+	let o = Be(), s = e === null ? null : Ve(e), c = z(t);
 	c.current = t;
-	let l = P((e) => s === null ? Ge() : o.subscribe(s, e), [o, s]), u = V(l, () => s === null ? We : o.read(s), () => s === null ? We : o.read(s)), d = P(() => s === null ? Promise.resolve() : o.fetch(s, (e) => c.current(e)), [o, s]), f = P(() => {
+	let l = P((e) => s === null ? We() : o.subscribe(s, e), [o, s]), u = V(l, () => s === null ? Ue : o.read(s), () => s === null ? Ue : o.read(s)), d = P(() => s === null ? Promise.resolve() : o.fetch(s, (e) => c.current(e)), [o, s]), f = P(() => {
 		if (s === null) return !1;
 		let { updatedAt: e } = o.read(s);
 		return e === void 0 || Date.now() - e >= n;
@@ -501,7 +498,7 @@ function Ke(e, t, { staleTimeMs: n = 0, refreshIntervalMs: r, revalidateOnVisibl
 	]);
 	let p = a ?? (typeof document > "u" ? void 0 : document);
 	I(() => {
-		if (s !== null && p) return Ue({
+		if (s !== null && p) return He({
 			document: p,
 			intervalMs: r,
 			onVisible: i,
@@ -530,18 +527,18 @@ function Ke(e, t, { staleTimeMs: n = 0, refreshIntervalMs: r, revalidateOnVisibl
 	};
 }
 // src/app/telemetry.ts
-function qe(e) {
+function Ke(e) {
 	try {
 		return new URL(e, "http://app.local").pathname;
 	} catch {
 		return e.split("?")[0] ?? e;
 	}
 }
-function Je(e) {
+function qe(e) {
 	return (t) => e.record({
 		type: "request",
 		method: t.method,
-		path: qe(t.url),
+		path: Ke(t.url),
 		status: t.status,
 		code: t.error ? t.error.code ?? t.error.kind : void 0,
 		requestId: t.requestId,
@@ -549,13 +546,13 @@ function Je(e) {
 	});
 }
 // src/app/embed.ts
-var Ye = /* @__PURE__ */ new Set([
+var Je = /* @__PURE__ */ new Set([
 	"dark",
 	"light",
 	"operator",
 	"high-contrast"
 ]);
-function Xe(e) {
+function Ye(e) {
 	if (!e || typeof e != "object") return null;
 	let t = e;
 	return t.version === 1 ? t.type === "mtc:navigate" ? typeof t.path == "string" && /^\/(?![/\\])/.test(t.path) ? {
@@ -565,12 +562,12 @@ function Xe(e) {
 	} : null : t.type === "mtc:init" ? {
 		type: "mtc:init",
 		version: 1,
-		theme: typeof t.theme == "string" && Ye.has(t.theme) ? t.theme : void 0,
+		theme: typeof t.theme == "string" && Je.has(t.theme) ? t.theme : void 0,
 		locale: typeof t.locale == "string" ? t.locale : void 0,
 		timeZone: typeof t.timeZone == "string" ? t.timeZone : void 0
 	} : null : null;
 }
-function Ze({ allowedOrigins: e, window: t = globalThis.window }) {
+function Xe({ allowedOrigins: e, window: t = globalThis.window }) {
 	let n = null;
 	try {
 		n = t.document.referrer ? new URL(t.document.referrer).origin : null;
@@ -586,7 +583,7 @@ function Ze({ allowedOrigins: e, window: t = globalThis.window }) {
 		subscribe(e) {
 			let n = (n) => {
 				if (!r || n.origin !== r || n.source !== t.parent) return;
-				let i = Xe(n.data);
+				let i = Ye(n.data);
 				i && e(i);
 			};
 			return t.addEventListener("message", n), () => t.removeEventListener("message", n);
@@ -594,28 +591,28 @@ function Ze({ allowedOrigins: e, window: t = globalThis.window }) {
 	};
 }
 // src/app/OperationsTray.tsx
-var Qe = {
+var Ze = {
 	queued: "clock",
 	running: "spinner",
 	succeeded: "success",
 	failed: "error",
 	cancelled: "close"
-}, $e = /* @__PURE__ */ new Set([
+}, Qe = /* @__PURE__ */ new Set([
 	"succeeded",
 	"failed",
 	"cancelled"
-]), et = "(max-width: 767px)";
-function tt() {
-	return typeof window > "u" || typeof window.matchMedia != "function" || !window.matchMedia(et).matches;
+]), $e = "(max-width: 767px)";
+function et() {
+	return typeof window > "u" || typeof window.matchMedia != "function" || !window.matchMedia($e).matches;
 }
-function nt({ operations: n, title: r, onCancel: i, onRetry: s, onDismiss: l, onClearFinished: u, open: f, defaultOpen: p, onOpenChange: m, placement: h = "floating" }) {
-	let g = t(), _ = L(), v = e(), [y] = B(() => p ?? tt()), [b, x] = d({
+function tt({ operations: n, title: r, onCancel: i, onRetry: s, onDismiss: l, onClearFinished: u, open: f, defaultOpen: p, onOpenChange: m, placement: h = "floating" }) {
+	let g = t(), _ = L(), v = e(), [y] = B(() => p ?? et()), [b, x] = d({
 		value: f,
 		defaultValue: y,
 		onChange: m
 	}), S = z(/* @__PURE__ */ new Map()), [C, w] = B("");
 	I(() => {
-		let e = n.filter((e) => $e.has(e.status) && S.current.get(e.id) !== e.status);
+		let e = n.filter((e) => Qe.has(e.status) && S.current.get(e.id) !== e.status);
 		S.current = new Map(n.map((e) => [e.id, e.status])), e.length > 0 && w(e.map((e) => `${e.label}: ${g(`ops.status.${e.status}`)}`).join(". "));
 	}, [n, g]);
 	let T = R(() => {
@@ -635,7 +632,7 @@ function nt({ operations: n, title: r, onCancel: i, onRetry: s, onDismiss: l, on
 		T.queued > 0 && g("ops.queued", { count: T.queued }),
 		T.failed > 0 && g("ops.failed", { count: T.failed }),
 		T.succeeded > 0 && g("ops.done", { count: T.succeeded })
-	].filter(Boolean).join(" · "), D = n.some((e) => $e.has(e.status)), O = /* @__PURE__ */ U("section", {
+	].filter(Boolean).join(" · "), D = n.some((e) => Qe.has(e.status)), O = /* @__PURE__ */ U("section", {
 		className: "mtc-operations-tray",
 		"aria-label": r ?? g("ops.title"),
 		"data-open": b || void 0,
@@ -680,13 +677,13 @@ function nt({ operations: n, title: r, onCancel: i, onRetry: s, onDismiss: l, on
 				id: _,
 				className: "mtc-operations-list",
 				children: n.map((e) => {
-					let t = $e.has(e.status), n = e.progress === void 0 ? void 0 : Math.round(Math.min(1, Math.max(0, e.progress)) * 100);
+					let t = Qe.has(e.status), n = e.progress === void 0 ? void 0 : Math.round(Math.min(1, Math.max(0, e.progress)) * 100);
 					return /* @__PURE__ */ U("li", {
 						className: "mtc-operation",
 						"data-status": e.status,
 						children: [
 							/* @__PURE__ */ H(o, {
-								name: Qe[e.status],
+								name: Ze[e.status],
 								className: "mtc-operation-icon",
 								label: g(`ops.status.${e.status}`)
 							}),
@@ -759,9 +756,9 @@ function nt({ operations: n, title: r, onCancel: i, onRetry: s, onDismiss: l, on
 	return h === "floating" && v ? ie(O, v) : O;
 }
 // src/app/ProductShell.tsx
-var rt = M(null);
-function it() {
-	let e = F(rt);
+var nt = M(null);
+function rt() {
+	let e = F(nt);
 	if (!e) throw Error("useProductShell must be used inside a ProductShell");
 	return e;
 }
@@ -769,13 +766,13 @@ function $(e) {
 	let { pathname: t, search: n, hash: r } = e.location();
 	return `${t}${n}${r}`;
 }
-function at() {
+function it() {
 	if (typeof navigator > "u") return !1;
 	let e = navigator.userAgentData?.platform ?? navigator.platform;
 	return /Mac|iPhone|iPad|iPod/i.test(e ?? "");
 }
-function ot(e) {
-	let { router: t, session: r, telemetry: a, mode: o = "standalone", embedOrigins: s = [], theme: c, density: l, locale: d, timeZone: f, messages: p } = e, m = o === "embed", h = R(() => m && typeof window < "u" ? Ze({ allowedOrigins: s }) : null, [m]), _ = u(), [v, y] = B({}), b = Fe(r);
+function at(e) {
+	let { router: t, session: r, telemetry: a, mode: o = "standalone", embedOrigins: s = [], theme: c, density: l, locale: d, timeZone: f, messages: p } = e, m = o === "embed", h = R(() => m && typeof window < "u" ? Xe({ allowedOrigins: s }) : null, [m]), _ = u(), [v, y] = B({}), b = Pe(r);
 	I(() => t.subscribe(() => {
 		let e = $(t);
 		a?.record({
@@ -847,18 +844,18 @@ function ot(e) {
 		timeZone: v.timeZone ?? f,
 		messages: p,
 		className: "mtc-product-shell-root",
-		children: /* @__PURE__ */ H(xe, {
+		children: /* @__PURE__ */ H(be, {
 			router: t,
-			children: /* @__PURE__ */ H(rt.Provider, {
+			children: /* @__PURE__ */ H(nt.Provider, {
 				value: C,
 				children: /* @__PURE__ */ H(i.Provider, {
 					value: r !== void 0,
-					children: /* @__PURE__ */ H(g, { children: m ? /* @__PURE__ */ H(dt, {
+					children: /* @__PURE__ */ H(g, { children: m ? /* @__PURE__ */ H(ut, {
 						channel: h,
 						...e,
 						session: r,
 						controller: b
-					}) : /* @__PURE__ */ H(ut, {
+					}) : /* @__PURE__ */ H(lt, {
 						...e,
 						session: r,
 						controller: b
@@ -868,7 +865,7 @@ function ot(e) {
 		})
 	});
 }
-function st({ controller: e, session: t, router: n, children: i }) {
+function ot({ controller: e, session: t, router: n, children: i }) {
 	if (e.status === "loading") return /* @__PURE__ */ H(s, {});
 	if (e.status === "error") return /* @__PURE__ */ H(l, {
 		error: e.error ?? void 0,
@@ -880,7 +877,7 @@ function st({ controller: e, session: t, router: n, children: i }) {
 	}
 	return /* @__PURE__ */ H(re, { children: i });
 }
-function ct({ controller: e, session: n, router: r }) {
+function st({ controller: e, session: n, router: r }) {
 	let i = t(), [o, s] = B(!1);
 	if (e.status !== "expired") return null;
 	let c = async () => {
@@ -907,15 +904,15 @@ function ct({ controller: e, session: n, router: r }) {
 		})
 	});
 }
-function lt(e) {
-	return /* @__PURE__ */ H(nt, {
+function ct(e) {
+	return /* @__PURE__ */ H(tt, {
 		operations: e.operations ?? [],
 		onCancel: e.onCancelOperation,
 		onRetry: e.onRetryOperation,
 		onDismiss: e.onDismissOperation
 	});
 }
-function ut(e) {
+function lt(e) {
 	let { product: n, nav: r, activeNavId: i, scope: a, search: s, actions: l, accountMenu: u, status: d, inspector: f, router: m, controller: h, session: g } = e, v = t(), y = Q(), { pathname: x } = y, S = m.href(`${x}${y.search}${y.hash}`), C = ne() === "mobile", [w, T] = B(!1), [E, k] = B(!1), [A, M] = B(!1), N = z(null), F = z(null), L = z(!1), V = z(!1), re = P((e) => {
 		e || (L.current = F.current === document.activeElement), F.current = e, e && L.current && (L.current = !1, e.focus());
 	}, []), ie = P((e) => {
@@ -924,7 +921,7 @@ function ut(e) {
 	I(() => {
 		s || (L.current = !1);
 	}, [s]);
-	let [W] = B(() => at() ? "⌘ K" : "Ctrl K"), G = P((e) => {
+	let [W] = B(() => it() ? "⌘ K" : "Ctrl K"), G = P((e) => {
 		e.href && (m.navigate(e.href), k(!1));
 	}, [m]), ae = R(() => (r ?? []).map((e) => ({
 		...e,
@@ -1055,7 +1052,7 @@ function ut(e) {
 					ref: N,
 					tabIndex: -1,
 					className: "mtc-shell-main",
-					children: /* @__PURE__ */ H(st, { ...e })
+					children: /* @__PURE__ */ H(ot, { ...e })
 				}),
 				f && /* @__PURE__ */ H("aside", {
 					className: "mtc-shell-inspector",
@@ -1085,13 +1082,13 @@ function ut(e) {
 					loading: s.loading,
 					placeholder: s.placeholder
 				}),
-				/* @__PURE__ */ H(lt, { ...e }),
-				/* @__PURE__ */ H(ct, { ...e })
+				/* @__PURE__ */ H(ct, { ...e }),
+				/* @__PURE__ */ H(st, { ...e })
 			]
 		})
 	});
 }
-function dt(e) {
+function ut(e) {
 	let { channel: t } = e, n = Q(), r = e.router.href(`${n.pathname}${n.search}${n.hash}`), i = z(null), a = z(null);
 	return I(() => {
 		let e = a.current;
@@ -1117,12 +1114,12 @@ function dt(e) {
 					id: "mtc-main",
 					ref: i,
 					className: "mtc-shell-main",
-					children: /* @__PURE__ */ H(st, { ...e })
+					children: /* @__PURE__ */ H(ot, { ...e })
 				}),
-				/* @__PURE__ */ H(lt, { ...e }),
-				/* @__PURE__ */ H(ct, { ...e })
+				/* @__PURE__ */ H(ct, { ...e }),
+				/* @__PURE__ */ H(st, { ...e })
 			]
 		})
 	});
 }
-export { nt as OperationsTray, ot as ProductShell, Me as RENEW_LEAD_MS, Be as ResourceCacheProvider, Te as RouterLink, xe as RouterProvider, ke as SESSION_RENEWED, Ae as SESSION_RENEW_FAILED, j as ScrollRestorationProvider, T as SourceError, ve as buildPath, Ze as createEmbedChannel, me as createHistoryRouter, Oe as createHttpSessionPort, he as createMemoryRouter, ue as createProductFetch, Le as createResourceCache, x as describeSourceError, fe as ensureOk, C as isSourceError, _e as matchPath, ye as matchRoutes, oe as newTraceparent, Xe as parseEmbedHostMessage, v as parseRetryAfter, De as parseSessionBody, je as renewViaFrame, Je as requestTelemetry, He as resourceKey, S as responseRequestId, w as sourceErrorFromResponse, h as sourceErrorKindForCode, y as sourceErrorKindForStatus, E as toSourceError, Q as useLocation, it as useProductShell, Ke as useResource, Ve as useResourceCache, we as useRoute, Se as useRouter, A as useScrollRestoration, Fe as useSessionController };
+export { tt as OperationsTray, at as ProductShell, je as RENEW_LEAD_MS, ze as ResourceCacheProvider, we as RouterLink, be as RouterProvider, Oe as SESSION_RENEWED, ke as SESSION_RENEW_FAILED, j as ScrollRestorationProvider, T as SourceError, _e as buildPath, Xe as createEmbedChannel, pe as createHistoryRouter, De as createHttpSessionPort, me as createMemoryRouter, le as createProductFetch, Ie as createResourceCache, x as describeSourceError, de as ensureOk, C as isSourceError, ge as matchPath, ve as matchRoutes, oe as newTraceparent, Ye as parseEmbedHostMessage, v as parseRetryAfter, Ee as parseSessionBody, Ae as renewViaFrame, qe as requestTelemetry, Ve as resourceKey, S as responseRequestId, w as sourceErrorFromResponse, h as sourceErrorKindForCode, y as sourceErrorKindForStatus, E as toSourceError, Q as useLocation, rt as useProductShell, Ge as useResource, Be as useResourceCache, Ce as useRoute, xe as useRouter, A as useScrollRestoration, Pe as useSessionController };

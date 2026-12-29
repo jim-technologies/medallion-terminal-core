@@ -105,10 +105,6 @@ function requestUrl(input: RequestInfo | URL): string {
   return input.url
 }
 
-function requestMethod(input: RequestInfo | URL, init?: RequestInit): string {
-  return (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-}
-
 // Open-ended bodies, whose send time grows with a size the caller does not
 // bound: a fixed wait for the response headers would cut a large upload
 // partway. Buffered bodies (strings, `ArrayBuffer`s and typed arrays, which
@@ -195,7 +191,7 @@ export function createProductFetch(options: ProductFetchOptions = {}): ProductFe
     const timer = deadline
       ? setTimeout(() => deadline.abort(new DOMException(`No response within ${waitMs} ms`, 'TimeoutError')), waitMs)
       : undefined
-    const method = requestMethod(input, init)
+    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
     const url = requestUrl(input)
     const started = now()
     const report = (event: Pick<ProductRequestEvent, 'status' | 'error'>) => onRequest?.({

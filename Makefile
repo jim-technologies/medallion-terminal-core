@@ -25,9 +25,19 @@ test: export PLAYWRIGHT_SHARD := 1/1
 test: export PLAYWRIGHT_PROJECTS := all
 test: test-unit test-storybook test-browser test-performance ## Run the full test suite (unit + storybook + browser)
 
+define ensure_node_modules
+	@if [ ! -d node_modules ]; then pnpm install --frozen-lockfile; fi
+endef
+
+define ensure_browsers
+	@if [ "$${PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD:-0}" != "1" ] && ! node -e "import { existsSync } from 'node:fs'; import { chromium, firefox, webkit } from '@playwright/test'; const ok = { chromium: () => existsSync(chromium.executablePath()), webkit: () => existsSync(webkit.executablePath()), firefox: () => existsSync(firefox.executablePath()) || (process.platform === 'linux' && process.arch === 'x64' && Boolean(process.env.FLOX_ENV) && existsSync(process.env.FLOX_ENV + '/firefox/firefox')) }; process.exit(process.argv.slice(1).every(b => ok[b]?.()) ? 0 : 1);" $(1); then \
+		pnpm exec playwright install $(1); \
+	fi
+endef
+
 validate: ## Run the everyday Chromium offline gate
-	pnpm install --frozen-lockfile
-	pnpm exec playwright install chromium
+	$(call ensure_node_modules)
+	$(call ensure_browsers,chromium)
 	PLAYWRIGHT_PROJECTS=chromium pnpm validate
 
 build: ## Build the app and library bundles

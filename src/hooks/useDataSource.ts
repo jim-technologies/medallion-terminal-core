@@ -9,12 +9,8 @@ import {
   toSourceError,
 } from '../core/sourceError'
 
-// Resolve the proto-canonical inline / refresh names with the legacy
-// camelCase aliases that pre-rename templates emit. Removes once all
-// authored templates migrate.
-function getInline(s: DataSource): unknown {
-  return s.inline ?? s.data
-}
+// Resolve the proto-canonical refresh name with the legacy camelCase alias
+// that pre-rename templates emit. Removes once all authored templates migrate.
 function getRefreshMs(s: DataSource): number | undefined {
   return s.refreshIntervalMs ?? s.refreshInterval
 }
@@ -32,10 +28,6 @@ function abortController(controller: AbortController) {
 
 const MAX_RECONNECT_DELAY = 30000
 const INITIAL_RECONNECT_DELAY = 1000
-
-function applyTransform(data: unknown, transform?: string): unknown {
-  return transform ? getNested(data, transform) : data
-}
 
 // Names of the oneof cases in DataResponse.payload. If a backend
 // response is shaped exactly { <case>: <payload> }, unwrap it so
@@ -122,7 +114,8 @@ export function useDataSource(source?: DataSource, options: UseDataSourceOptions
   const lastApplied = useRef(0)
 
   const apply = useCallback((raw: unknown) => {
-    const result = applyTransform(unwrapDataResponse(raw), source?.transform)
+    const unwrapped = unwrapDataResponse(raw)
+    const result = source?.transform ? getNested(unwrapped, source.transform) : unwrapped
     setData(result)
     setError(null)
     setLoading(false)
@@ -172,7 +165,7 @@ export function useDataSource(source?: DataSource, options: UseDataSourceOptions
       source.inline !== undefined || source.data !== undefined,
     ])
   }, [source])
-  const inline = source ? getInline(source) : undefined
+  const inline = source ? (source.inline ?? source.data) : undefined
 
   useEffect(() => {
     if (!source) {

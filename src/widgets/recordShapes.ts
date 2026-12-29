@@ -123,10 +123,6 @@ function optionalString(value: unknown): string | undefined {
   return value == null || value === '' ? undefined : String(value)
 }
 
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.map(String) : []
-}
-
 function stringMap(value: unknown): Record<string, string> {
   if (!isObject(value)) return {}
   return Object.fromEntries(
@@ -297,30 +293,33 @@ export function normalizeRecordSet(data: unknown): RecordSetData | null {
   const fields = normalizeFields(root, records)
   const views = (Array.isArray(root.views) ? root.views : [])
     .filter(isObject)
-    .map((view): RecordViewData => ({
-      id: String(view.id ?? ''),
-      name: String(view.name ?? view.id ?? ''),
-      type: viewType(view.type),
-      visibleFields: stringArray(view.visibleFields ?? view.visible_fields),
-      groupBy: optionalString(view.groupBy ?? view.group_by),
-      dateField: optionalString(view.dateField ?? view.date_field),
-      titleField: optionalString(view.titleField ?? view.title_field),
-      sorts: (Array.isArray(view.sorts) ? view.sorts : [])
-        .filter(isObject)
-        .map(sort => ({
-          field: String(sort.field ?? ''),
-          descending: sort.descending === true,
-        }))
-        .filter(sort => sort.field),
-      filters: (Array.isArray(view.filters) ? view.filters : [])
-        .filter(isObject)
-        .map(filter => ({
-          field: String(filter.field ?? ''),
-          operator: String(filter.operator ?? 'eq').toLowerCase(),
-          value: filter.value,
-        }))
-        .filter(filter => filter.field),
-    }))
+    .map((view): RecordViewData => {
+      const visibleFields = view.visibleFields ?? view.visible_fields
+      return {
+        id: String(view.id ?? ''),
+        name: String(view.name ?? view.id ?? ''),
+        type: viewType(view.type),
+        visibleFields: Array.isArray(visibleFields) ? visibleFields.map(String) : [],
+        groupBy: optionalString(view.groupBy ?? view.group_by),
+        dateField: optionalString(view.dateField ?? view.date_field),
+        titleField: optionalString(view.titleField ?? view.title_field),
+        sorts: (Array.isArray(view.sorts) ? view.sorts : [])
+          .filter(isObject)
+          .map(sort => ({
+            field: String(sort.field ?? ''),
+            descending: sort.descending === true,
+          }))
+          .filter(sort => sort.field),
+        filters: (Array.isArray(view.filters) ? view.filters : [])
+          .filter(isObject)
+          .map(filter => ({
+            field: String(filter.field ?? ''),
+            operator: String(filter.operator ?? 'eq').toLowerCase(),
+            value: filter.value,
+          }))
+          .filter(filter => filter.field),
+      }
+    })
     .filter(view => view.id)
 
   const rawCapabilities = object(root.capabilities)
