@@ -4,6 +4,18 @@ Notable changes to medallion-terminal-core. Versions follow semver.
 
 ## [Unreleased]
 
+## [0.8.4] — 2026-12-30
+
+### Added
+
+- Add 20-language zero-dependency syntax highlighting in `CodeView`, plus
+  developer dotfiles, build/lock file detection, and UTF-8 text fallback.
+
+### Fixed
+
+- Fix `DataGrid` vertical scroll-chaining so nested grids scroll cleanly
+  without hijacking parent viewport scrolling.
+
 ### Changed
 
 - Generate the six existing basemap presets from the reviewed provider registry.

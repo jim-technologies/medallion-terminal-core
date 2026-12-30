@@ -52,7 +52,9 @@ const checks = [
     // Pointer ownership, cancellation and unmount cleanup add about 64 bytes.
     // Developer dotfiles, build/lockfile policy, binary extension guard and
     // `isProbablyUtf8Text` add about 1.12 KiB.
-    maxStaticGzipBytes: 49.25 * 1024,
+    // Zero-dependency CodeView syntax highlighting (17 additional languages)
+    // adds about 2.16 KiB (51.31 KiB measured).
+    maxStaticGzipBytes: 51.5 * 1024,
     requireDynamicImport: false,
   },
   {

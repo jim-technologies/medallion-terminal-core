@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { DataGrid, type DataGridColumn } from '../workbench/DataGrid'
@@ -33,5 +35,12 @@ describe('DataGrid layout contract', () => {
     const suppressed = html(<DataGrid {...base} empty={null} />)
     expect(suppressed).not.toContain('mtc-data-grid-empty-row')
     expect(suppressed).toContain('class="mtc-data-grid-body" style="height:0"')
+  })
+
+  it('chains vertical scroll to parent containers while containing horizontal swipe overscroll', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../styles/data-grid.css'), 'utf8')
+    expect(css).toContain('overscroll-behavior-x: contain')
+    expect(css).toContain('overscroll-behavior-y: auto')
+    expect(css).not.toMatch(/overscroll-behavior(?:-y)?\s*:\s*(?:contain|none)\s*;/)
   })
 })

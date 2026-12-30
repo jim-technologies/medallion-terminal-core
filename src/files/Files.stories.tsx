@@ -137,14 +137,80 @@ targets:
   - warehouse: lake
     tables: [orders, customers]`
 
-// JSON, YAML and SQL are highlighted line by line; other languages stay
-// plain text.
+// Recognized code and config languages are tokenized synchronously line by line;
+// unknown languages stay plain text.
 export const CodeViewHighlighting: Story = {
   name: 'CodeView highlighting',
   render: () => (
     <div className="grid gap-4">
       <CodeView code={SQL} label="queries/renewals.sql" language="SQL" copyable={false} />
       <CodeView code={YAML} label="pipelines/nightly.yaml" language="YAML" copyable={false} />
+      <CodeView
+        code={'pub async fn check(limit: usize) -> bool {\n  // Bounded highlight\n  limit <= 2000\n}'}
+        label="src/lib.rs"
+        language="Rust"
+        copyable={false}
+      />
+      <CodeView
+        code={'@dataclass\ndef load_batch(limit: int = 250) -> bool:\n    return True # ready'}
+        label="etl/loader.py"
+        language="Python"
+        copyable={false}
+      />
+      <CodeView
+        code={'func Serve(port int) error {\n  const ok = true // ready\n  return nil\n}'}
+        label="cmd/server.go"
+        language="Go"
+        copyable={false}
+      />
+      <CodeView
+        code={'export const maxLines: number = 2000; // cap\nconst ok = true;'}
+        label="src/policy.ts"
+        language="TypeScript"
+        copyable={false}
+      />
+      <CodeView
+        code={'load("//tools:defs.bzl", "pkg_test")\npkg_test(name = "smoke", size = "small") # bzl'}
+        label="BUILD.bazel"
+        language="Starlark"
+        copyable={false}
+      />
+      <CodeView
+        code={'[server]\nport = 8080 # HTTP port\ntls = true'}
+        label="config/app.toml"
+        language="TOML"
+        copyable={false}
+      />
+      <CodeView
+        code={'#!/usr/bin/env bash\nexport PORT=8080\necho "listening" # ok'}
+        label="scripts/start.sh"
+        language="Shell"
+        copyable={false}
+      />
+      <CodeView
+        code={'FROM gcr.io/distroless/base-debian13:nonroot\nUSER 65532:65532'}
+        label="Dockerfile"
+        language="Dockerfile"
+        copyable={false}
+      />
+      <CodeView
+        code={'.badge { color: #38bdf8; border-width: 1px !important; }'}
+        label="styles/theme.css"
+        language="CSS"
+        copyable={false}
+      />
+      <CodeView
+        code={'<meta charset="utf-8" /> <!-- &amp; -->'}
+        label="public/index.html"
+        language="HTML"
+        copyable={false}
+      />
+      <CodeView
+        code={'resource "aws_s3_bucket" "lake" {\n  force_destroy = false # safe\n}'}
+        label="infra/main.tf"
+        language="Terraform"
+        copyable={false}
+      />
     </div>
   ),
   play: async ({ canvasElement }) => {

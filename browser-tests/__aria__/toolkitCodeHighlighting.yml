@@ -11,4 +11,48 @@
     - checkbox "Wrap lines"
     - text: Wrap lines
     - code: "# Pipeline settings name: nightly-ingest schedule: \"0 4 * * *\" retries: 3 enabled: true owner: ~ targets: - warehouse: lake tables: [orders, customers]"
+    - text: Rust 4 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: "pub async fn check(limit: usize) -> bool { // Bounded highlight limit <= 2000 }"
+    - text: Python 3 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: "@dataclass def load_batch(limit: int = 250) -> bool: return True # ready"
+    - text: Go 4 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: "func Serve(port int) error { const ok = true // ready return nil }"
+    - text: TypeScript 2 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: "export const maxLines: number = 2000; // cap const ok = true;"
+    - text: Starlark 2 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: "load(\"//tools:defs.bzl\", \"pkg_test\") pkg_test(name = \"smoke\", size = \"small\") # bzl"
+    - text: TOML 3 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: "[server] port = 8080 # HTTP port tls = true"
+    - text: Shell 3 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: "#!/usr/bin/env bash export PORT=8080 echo \"listening\" # ok"
+    - text: Dockerfile 2 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: FROM gcr.io/distroless/base-debian13:nonroot USER 65532:65532
+    - text: CSS 1 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: ".badge { color: #38bdf8; border-width: 1px !important; }"
+    - text: HTML 1 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: <meta charset="utf-8" /> <!-- &amp; -->
+    - text: Terraform 3 lines
+    - checkbox "Wrap lines"
+    - text: Wrap lines
+    - code: "resource \"aws_s3_bucket\" \"lake\" { force_destroy = false # safe }"
   - text: Theme and density inherit from the scoped toolkit root.
